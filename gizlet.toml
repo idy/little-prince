@@ -1,8 +1,8 @@
 id = "io.github.lioagi.littleprince"
-version = "0.2.2"
+version = "0.2.3"
 name = "The Little Prince"
 category = "game"
-description = "Walk B612, watch the sun set, and find the rose under glass. An R36S playtest."
+description = "Help the rose on B612 by pulling sprouts, sweeping volcanoes, and gathering stardust."
 tags = ["exploration", "3d", "solo", "relaxing"]
 color = "#374978"
 license = "MIT"
@@ -11,13 +11,14 @@ icon = "assets/icon.png"
 cover = "store/cover.jpg"
 screenshots = [
     "docs/screenshots/b612.png",
+    "docs/screenshots/troubles.png",
 ]
 
 [names]
 zh-CN = "小王子"
 
 [descriptions]
-zh-CN = "在 R36S 上探索 B612，看看日落，找找玻璃罩里的玫瑰。"
+zh-CN = "在 B612 上帮玫瑰拔树苗、扫火山、收集星尘。"
 
 [about]
 en = "store/about.en.md"
