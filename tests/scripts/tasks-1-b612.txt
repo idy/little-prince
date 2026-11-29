@@ -31,7 +31,7 @@
 100.0 check stardust >= 1
 100.0 check saved.1.score.b612 = 15
 100.0 check done.b612 = 1
-100.0 check open.lamp = 0
+100.0 check open.lamp = 1
 100.0 check open.desert = 0
 103.5 check near = 1
 104.2 press a                # the rose again, then save and quit mid-sentence

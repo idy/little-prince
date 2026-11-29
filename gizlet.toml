@@ -1,8 +1,8 @@
 id = "io.github.lioagi.littleprince"
-version = "0.2.3"
+version = "0.3.0"
 name = "The Little Prince"
 category = "game"
-description = "Help the rose on B612 by pulling sprouts, sweeping volcanoes, and gathering stardust."
+description = "Help the rose on B612, then fly with the birds to keep watch with the lamplighter."
 tags = ["exploration", "3d", "solo", "relaxing"]
 color = "#374978"
 license = "MIT"
@@ -12,13 +12,14 @@ cover = "store/cover.jpg"
 screenshots = [
     "docs/screenshots/b612.png",
     "docs/screenshots/troubles.png",
+    "docs/screenshots/watch.png",
 ]
 
 [names]
 zh-CN = "小王子"
 
 [descriptions]
-zh-CN = "在 B612 上帮玫瑰拔树苗、扫火山、收集星尘。"
+zh-CN = "在 B612 上帮玫瑰，然后跟着候鸟去陪点灯人守夜。"
 
 [about]
 en = "store/about.en.md"
@@ -73,3 +74,8 @@ actions = { zh-CN = "统计" }
 target = "aarch64-unknown-linux-gnu"
 tier = "lite"
 entry = "bin/littleprince"
+
+[[packages]]
+target = "x86_64-pc-windows-msvc"
+tier = "full"
+entry = "bin/littleprince.exe"

@@ -68,6 +68,9 @@ pub struct Journey {
     /// B612's active volcanoes swept, bit `i` for the `i`th; `None` in
     /// saves from before it was kept.
     pub swept: Option<u8>,
+    /// The desert's aeroplane parts found, bit `i` for the `i`th; `None` in
+    /// saves from before it was kept.
+    pub found: Option<u8>,
     /// Stardust carried.
     pub stardust: u32,
     pub stats: Stats,
@@ -121,6 +124,11 @@ impl Journey {
                 "troubles" => v.parse().map(|x| j.stats.troubles = x).is_ok(),
                 "bumps" => v.parse().map(|x| j.stats.bumps = x).is_ok(),
                 "stardust" => v.parse().map(|x| j.stardust = x).is_ok(),
+                "found" => {
+                    let list: Option<Vec<u8>> =
+                        v.split_whitespace().map(|x| x.parse().ok().filter(|i: &u8| *i < 8)).collect();
+                    list.map(|l| j.found = Some(l.iter().fold(0, |m, i| m | 1 << i))).is_some()
+                }
                 "swept" => {
                     let list: Option<Vec<u8>> =
                         v.split_whitespace().map(|x| x.parse().ok().filter(|i: &u8| *i < 8)).collect();
@@ -168,6 +176,10 @@ impl Journey {
             out += &format!("{p}.score {score}\n{p}.parts {} {} {}\n", parts[0], parts[1], parts[2]);
         }
         out += &format!("stardust {}\ntroubles {}\nbumps {}\n", self.stardust, s.troubles, s.bumps);
+        if let Some(found) = self.found {
+            let list: Vec<String> = (0..8).filter(|i| found & 1 << i != 0).map(|i| i.to_string()).collect();
+            out += &format!("found {}\n", list.join(" "));
+        }
         if let Some(swept) = self.swept {
             let list: Vec<String> = (0..8).filter(|i| swept & 1 << i != 0).map(|i| i.to_string()).collect();
             out += &format!("swept {}\n", list.join(" "));
@@ -265,6 +277,18 @@ pub struct Store {
     pub failed: bool,
 }
 
+/// Makes a rename in `dir` durable. On Unix the folder itself is synced; Windows cannot open a
+/// folder as a file (and NTFS journals renames), so there it is a no-op.
+#[cfg(unix)]
+fn sync_dir(dir: &std::path::Path) -> std::io::Result<()> {
+    std::fs::File::open(dir)?.sync_all()
+}
+
+#[cfg(not(unix))]
+fn sync_dir(_dir: &std::path::Path) -> std::io::Result<()> {
+    Ok(())
+}
+
 impl Store {
     pub fn from_env(enabled: bool) -> Store {
         let dir = std::env::var_os("GIZLET_SAVE_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("save"));
@@ -299,7 +323,7 @@ impl Store {
             }
             std::fs::rename(&tmp, dir.join(name))?;
             // The rename only survives a power cut once the folder is synced.
-            std::fs::File::open(dir)?.sync_all()
+            sync_dir(dir)
         })();
         if let Err(e) = &ok {
             eprintln!("littleprince: could not save {name}: {e}");
@@ -337,7 +361,7 @@ impl Store {
         let Some(dir) = &self.dir else { return true };
         let name = Self::slot_name(slot);
         let ok = match std::fs::rename(dir.join(&name), dir.join(format!("{name}.old"))) {
-            Ok(()) => std::fs::File::open(dir).and_then(|d| d.sync_all()),
+            Ok(()) => sync_dir(dir),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
             Err(e) => Err(e),
         };
@@ -370,6 +394,7 @@ mod tests {
         j.parts = [[3, 1, 1], [12, 0, 0], [0, 0, 0]];
         j.stardust = 17;
         j.swept = Some(0b10);
+        j.found = Some(0b1001);
         j.stats = Stats {
             time: 321.5,
             distance: 1234.5,

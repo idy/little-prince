@@ -2,8 +2,8 @@
 
 Lio's R36S playtest series adapts Gizlet's MIT-licensed
 [`gizlet/little-prince`](https://github.com/gizlet/little-prince). The upstream
-history, copyright and asset credits are retained. This build adds the rose's
-tasks and stardust on B612.
+history, copyright and asset credits are retained. This build opens the
+lamplighter's planet and its night watch after the rose's task.
 See the [episode design](docs/episode-1.md).
 
 A 3D game for [Gizlet OS](https://github.com/gizlet/os) handhelds such as the R36S, written in Rust with raylib. A small hooded traveller walks three small planets, each lit by its own sun and turning through day, sunset and night, and migrating birds carry it from one planet to the next. It shows what a 1.3 GHz quad-core Cortex-A35 with a Mali-G31 can draw on a 640×480 screen, and grows a little at a time: [docs/design.md](docs/design.md) describes the adventure it is becoming.
@@ -18,21 +18,24 @@ A 3D game for [Gizlet OS](https://github.com/gizlet/os) handhelds such as the R3
 | --- | --- | --- |
 | ![Journeys](docs/screenshots/journeys.png) | ![Star chart](docs/screenshots/starmap.png) | ![Chapter](docs/screenshots/chapter.png) |
 
-![Troubles on B612: a volcano throws cinders, stardust floats over the grass](docs/screenshots/troubles.png)
+| B612's troubles | The night watch | A sandstorm |
+| --- | --- | --- |
+| ![Troubles on B612](docs/screenshots/troubles.png) | ![The night watch](docs/screenshots/watch.png) | ![A sandstorm](docs/screenshots/storm.png) |
 
 ## Credits
 
 - **The story** is Antoine de Saint-Exupéry's *Le Petit Prince* (1943). The planets follow the book: B612 with its volcanoes, rose and baobab sprouts, the lamplighter's planet, and the desert where the fox is tamed. The book is in the public domain in most countries but not everywhere, and "Le Petit Prince" is a registered trademark. Keep this demo non-commercial.
 - **The hero** is the little prince from [gizlet/blender-models](https://github.com/gizlet/blender-models), our own rigged and animated model (CC0, [license](assets/hero/LICENSE.txt)). `assets/hero/little-prince.glb` is its game export; edit the `.blend` there and export it again with `scripts/build.py -- little-prince --game`. The title screen and a corner credit during play name it.
-- **Everything else** is written from scratch and made in code at start-up: the planets, grass, flowers, trees, rocks, the lamplighter, the fox, the biplane, the birds, particles, shaders and sound effects.
+- **The lamplighter and the fox** are Quaternius's CC0 "Worker" and "Fox" ([license and sources](assets/npc/LICENSE.txt)), recoloured and converted by `scripts/npc.py`. Thank you!
+- **Everything else** is written from scratch and made in code at start-up: the planets, grass, flowers, trees, rocks, the biplane, the birds, the troubles, particles, shaders and sound effects.
 
 ## What it shows
 
 | | |
 | --- | --- |
 | B612 | A planet 18 units in radius with rolling hills, a dirt path, 30,000 blades of grass parting around the hero, flowers, bushes, mossy rocks, three baobabs, smoking volcanoes, the rose under its glass, clouds and butterflies. Pull up the spreading baobab sprouts, sweep the volcanoes and turn the caterpillars into butterflies. |
-| The lamplighter's planet | The smallest, 15 units in radius, stony and bare, where a day lasts 14 seconds. The lamplighter lights his lamp at dusk and puts it out at dawn; the HUD counts the sunsets you watch. |
-| The desert | Earth, the largest at 25 units in radius: dunes, a wheat field, a crashed biplane and a fox that comes a little closer each time you stand still. |
+| The lamplighter's planet | The smallest, 15 units in radius, stony and bare, where a day lasts 14 seconds. The lamplighter lights his lamp at dusk and puts it out at dawn. At night snuffer moths flutter in to put it out. |
+| The desert | The largest, 25 units in radius: dunes, a field of wheat and a crashed biplane. Sandstorms blow in every minute or so, hiding the way and raising dust devils. Tame the fox, who then follows the prince and digs up two of the aviator's four lost parts. |
 | The hero | The little prince's 27-bone rig with idle, walk, run, jump, landing and cheer, blended into each other and timed to the hero's speed so the feet do not slide, skinned on the CPU. |
 | The look | Toon lighting with soft shadow colours, ink outlines, a sun that circles each planet, stars and shooting stars, fog, bloom and a paper texture at the high effects level. |
 | The HUD | FPS with a frame-time graph, whole-machine and own CPU use, free and total memory, the app's memory, SoC temperature and CPU clock. |
@@ -60,7 +63,7 @@ cargo run --release
 
 The title, the journeys and the star map are pages of one storybook floating in the night. On the title its cover turns slowly; A opens it at the three journeys, each with its own bookmark: choose one to continue it, or an empty one to start; X twice moves the chosen journey aside (to `slotN.txt.old`). The game saves on arriving at a planet, on scoring, when the pause menu opens, on returning to the title and on quitting, and every minute. The settings hold the language, effects level, performance panel, volume and inverted camera, for all journeys.
 
-Each planet has someone to talk to and a task: on B612 the rose asks for ten baobab sprouts to be pulled up, both volcanoes to be swept (stand beside one for a moment) and the three caterpillars crawling towards her to be jumped on, which turns them into butterflies; the lamplighter wants company through three sunsets, and in the desert the fox is tamed by standing still while it comes closer. Walk up to them and press A; A moves the conversation on and B leaves it.
+Each planet has someone to talk to and a task: on B612 the rose asks for ten baobab sprouts to be pulled up, both volcanoes to be swept (stand beside one for a moment) and the three caterpillars crawling towards her to be jumped on, which turns them into butterflies; the lamplighter wants company through three sunsets and six snuffer moths shooed from his lamp (jump beside one), and in the desert the fox is tamed by standing still while it comes closer, then leads the way to the buried aeroplane parts; all four are to be picked up between sandstorms. Walk up to them and press A; A moves the conversation on and B leaves it.
 
 Nothing in the game hurts the prince. Troubles left alone grow: sprouts left standing seed new ones, and an unswept volcano throws cinders, whose landing spots show as dark shadows first. Walking into a caterpillar or a cinder knocks him back and spills up to three of the stardust he carries, which glitters on the ground for a few seconds to be gathered again. Stardust floats over every planet, comes back a while after it is gathered, and is set free by every trouble seen to; the HUD shows how much he carries. X opens the book at the star chart: the planets drawn in colour once visited and as blue ink sketches before, joined by the birds' dotted routes. Left and right choose a planet and A turns to its chapter, with its story, its task and A to fly there; planets already visited can be flown to at any time, and the route to the next planet opens when the current planet's task is done. B turns back and X closes the book. Pages turn with a curling leaf, and cut straight over at effects level low.
 
@@ -82,7 +85,7 @@ Left alone on the title for 12 seconds, it plays by itself (autoplay) and moves 
 | `LITTLEPRINCE_SKIP=hero,heroink,skin,world,grass,props,flowers,troubles,backdrop,sky,alpha,glass,glow,bloom` | Leave parts out, for measuring their cost |
 | `LITTLEPRINCE_FPS=60` | Frame rate cap; `0` leaves the pace to the display |
 | `LITTLEPRINCE_SECONDS=80` | Quit after that many seconds, for scripted runs |
-| `LITTLEPRINCE_CAPTURE=FILE.png` | Render one frame to a PNG and exit, saving nothing; `LITTLEPRINCE_SCENE` is `title` (or `cover`), `b612`, `lamp`, `desert`, `fly`, `journeys`, `pause`, `settings`, `statistics`, `starmap`, `chapter`, `turn` (a page halfway over), `dialog`, `troubles` (a volcano throwing cinders, with stardust in hand), `model` or `icon`, and `LITTLEPRINCE_AT` the seconds of autoplay before it |
+| `LITTLEPRINCE_CAPTURE=FILE.png` | Render one frame to a PNG and exit, saving nothing; `LITTLEPRINCE_SCENE` is `title` (or `cover`), `b612`, `lamp`, `desert`, `fly`, `journeys`, `pause`, `settings`, `statistics`, `starmap`, `chapter`, `turn` (a page halfway over), `dialog`, `troubles` (a volcano throwing cinders, with stardust in hand), `watch` (moths at the lamp), `storm` (a sandstorm), `keeper` and `foxclose` (close-ups), `model` or `icon`, and `LITTLEPRINCE_AT` the seconds of autoplay before it |
 | `LITTLEPRINCE_SCRIPT=FILE` | Replay the button presses in FILE at 60 steps a second, checking the game's state as it goes; exits with status 1 if a check fails. `assist SECS` lets the game play the planet's task for that long (format in `src/script.rs`) |
 
 ```sh
@@ -92,6 +95,16 @@ scripts/play-tests.sh
 
 `scripts/play-tests.sh` plays button replays on the desktop build. Each group starts with a fresh save folder.
 
+## Play on Windows
+
+Install it from the Store in [Gizlet Launcher for Windows](https://github.com/gizlet/windows), which keeps each profile's journeys apart in `GIZLET_SAVE_DIR`. The Windows x64 package is built by `scripts/package.ps1` on Windows, with Python 3.11 or newer, the Rust `x86_64-pc-windows-msvc` target and Visual Studio's C++ tools, CMake and LLVM:
+
+```powershell
+./scripts/package.ps1
+```
+
+It writes `dist/io.github.lioagi.littleprince-<version>-x86_64-pc-windows-msvc-full.gzl`, which the Launcher can also import. The C runtime is linked statically (`.cargo/config.toml`), so the game needs nothing else installed.
+
 ## Run on Gizlet OS
 
 On the device the game links Gizlet runtime 1's `libraylib.so.600`, built for DRM with OpenGL ES 3.0 (ES 2 runtimes work too; the shaders follow the context raylib makes), and reads the handheld's buttons from evdev. `scripts/package.sh` builds the application and writes its `.gzl` package.
@@ -100,8 +113,8 @@ Install Python 3.11 or newer, [zig](https://ziglang.org), and the Rust `aarch64-
 
 ```sh
 GIZLET_RAYLIB_LIB=/path/to/folder/with/libraylib.so scripts/package.sh
-scp dist/io.github.lioagi.littleprince-*-aarch64-unknown-linux-gnu-lite.gzl root@DEVICE:/tmp/
-ssh root@DEVICE 'gizlet install /tmp/io.github.lioagi.littleprince-*-aarch64-unknown-linux-gnu-lite.gzl'
+scp dist/io.github.lioagi.littleprince-0.3.0-aarch64-unknown-linux-gnu-lite.gzl root@DEVICE:/tmp/ep3.gzl
+ssh root@DEVICE 'gizlet install /tmp/ep3.gzl'
 ```
 
 Open the game from the launcher.
@@ -130,7 +143,7 @@ Do not pin the GPU clock by hand: setting `min_freq` of `/sys/class/devfreq/ff40
 | `src/main.rs` | The window, the frame loop, captures |
 | `src/app.rs` | Modes, the follow camera, autoplay, flights between planets, effects from footsteps and landings, the render order |
 | `docs/design.md` | The game design and its milestones |
-| `src/world.rs` | The three planets: ground, scenery, the rose, sprouts, volcanoes, the lamplighter, the fox, the biplane, sky and stars |
+| `src/world.rs` | The three planets: ground, scenery, the rose, sprouts, volcanoes, the lamplighter's lamp, the fox's ways, the biplane, the sandstorm, sky and stars |
 | `src/hero.rs` | Loading the hero model, animation blending, bone matrices, CPU skinning |
 | `src/player.rs` | Walking on a sphere, jumps, the procedural prince used when no model is found |
 | `src/gl.rs` | Shaders, materials, batching, GPU skinning, outlines, post-processing |
@@ -139,7 +152,7 @@ Do not pin the GPU clock by hand: setting `min_freq` of `/sys/class/devfreq/ff40
 | `src/sound.rs` | Synthesized sound effects |
 | `src/hud.rs`, `src/text.rs` | The HUD and menus, strings in Chinese and English, font atlases |
 | `src/dialog.rs` | Conversations and their lines |
-| `src/trouble.rs` | Stardust, caterpillars and cinders |
+| `src/trouble.rs` | Stardust, caterpillars, cinders, snuffer moths, dust devils and the aeroplane parts |
 | `src/book.rs` | The storybook: its cover, the journeys, the star chart and the chapters, paper made at start-up, page turns and the planets in miniature |
 | `src/save.rs` | Journeys and settings on disk |
 | `src/menu.rs` | The journeys, pause, settings, statistics, star chart and chapter pages and what their buttons do |
@@ -148,8 +161,9 @@ Do not pin the GPU clock by hand: setting `min_freq` of `/sys/class/devfreq/ff40
 | `src/prof.rs` | The frame profiler |
 | `src/input.rs`, `src/evdev.rs` | Keyboard, gamepads and the handheld's evdev devices (from [gizlet/overeaten](https://github.com/gizlet/overeaten)) |
 | `scripts/package.sh`, `scripts/pack.py`, `scripts/zig-cc` | The device build and `.gzl` packaging |
-| `assets/` | The hero model, fonts and the icon |
+| `assets/` | The hero, the lamplighter and the fox, fonts and the icon |
+| `scripts/npc.py` | Turns Quaternius's models into the lamplighter and the fox (run with Blender) |
 
 ## License
 
-Code under MIT, see [LICENSE](LICENSE). The hero model is CC0 ([license](assets/hero/LICENSE.txt)). Fonts: Inter and Space Grotesk under the SIL Open Font License 1.1, Droid Sans Fallback under the Apache License 2.0 ([assets/fonts](assets/fonts)).
+Code under MIT, see [LICENSE](LICENSE). The hero, lamplighter and fox models are CC0 ([hero](assets/hero/LICENSE.txt), [lamplighter and fox](assets/npc/LICENSE.txt)). Fonts: Inter and Space Grotesk under the SIL Open Font License 1.1, Droid Sans Fallback under the Apache License 2.0 ([assets/fonts](assets/fonts)).
