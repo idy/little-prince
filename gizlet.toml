@@ -1,0 +1,74 @@
+id = "io.github.lioagi.littleprince"
+version = "0.2.2"
+name = "The Little Prince"
+category = "game"
+description = "Walk B612, watch the sun set, and find the rose under glass. An R36S playtest."
+tags = ["exploration", "3d", "solo", "relaxing"]
+color = "#374978"
+license = "MIT"
+runtime = 1
+icon = "assets/icon.png"
+cover = "store/cover.jpg"
+screenshots = [
+    "docs/screenshots/b612.png",
+]
+
+[names]
+zh-CN = "小王子"
+
+[descriptions]
+zh-CN = "在 R36S 上探索 B612，看看日落，找找玻璃罩里的玫瑰。"
+
+[about]
+en = "store/about.en.md"
+zh-CN = "store/about.zh-CN.md"
+
+[[controls]]
+button = "dpad"
+action = "Walk"
+actions = { zh-CN = "行走" }
+
+[[controls]]
+button = "a"
+action = "Jump; talk when someone is near; choose in menus"
+actions = { zh-CN = "跳跃；靠近时对话；在菜单中选择" }
+
+[[controls]]
+button = "b"
+action = "Back in menus"
+actions = { zh-CN = "在菜单中返回" }
+
+[[controls]]
+button = "x"
+action = "Star map"
+actions = { zh-CN = "星图" }
+
+[[controls]]
+button = "y"
+action = "Effects: high, mid, low"
+actions = { zh-CN = "切换特效：高、中、低" }
+
+[[controls]]
+button = "l"
+action = "Turn the camera left"
+actions = { zh-CN = "向左转动镜头" }
+
+[[controls]]
+button = "r"
+action = "Turn the camera right"
+actions = { zh-CN = "向右转动镜头" }
+
+[[controls]]
+button = "start"
+action = "Pause menu: settings, statistics, save"
+actions = { zh-CN = "暂停菜单：设置、统计、存档" }
+
+[[controls]]
+button = "select"
+action = "Statistics"
+actions = { zh-CN = "统计" }
+
+[[packages]]
+target = "aarch64-unknown-linux-gnu"
+tier = "lite"
+entry = "bin/littleprince"

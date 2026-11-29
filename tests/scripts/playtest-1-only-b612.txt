@@ -1,0 +1,9 @@
+39.0 check autoplay = 1
+39.0 check mode = play
+39.2 press right
+39.5 check autoplay = 0
+39.7 press a
+40.0 check mode = play
+40.0 check open.lamp = 0
+40.0 check open.desert = 0
+40.2 quit
