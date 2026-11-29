@@ -20,6 +20,6 @@
 105.0 check part.lamp.1 = 6        # moths shooed
 105.0 check score.lamp = 9
 105.0 check done.lamp = 1
-105.0 check open.desert = 0
+105.0 check open.desert = 1
 105.0 check saved.1.score.lamp = 9
 105.5 quit

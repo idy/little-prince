@@ -1,0 +1,22 @@
+# On to Earth: tame the fox, which then digs up the two buried aeroplane
+# parts; pick up all four between sandstorms, then talk to the fox.
+0.5 press a
+0.8 press a
+1.2 check planet = lamp
+1.4 press x
+1.7 check row = 1
+1.9 press right              # left and right move along the chart too
+2.1 press a
+2.4 check menu = chapter
+2.6 press a
+2.9 check mode = fly
+8.0 check planet = desert
+8.2 assist 90
+95.0 check part.desert.0 = 5       # the fox's trust
+95.0 check part.desert.1 = 4       # aeroplane parts
+95.0 check found = 15
+95.0 check score.desert = 9
+95.0 check done.desert = 1
+95.0 check dialog = none
+95.0 check saved.1.score.desert = 9
+95.5 quit

@@ -1,8 +1,8 @@
 id = "io.github.lioagi.littleprince"
-version = "0.3.0"
+version = "0.3.2"
 name = "The Little Prince"
 category = "game"
-description = "Help the rose on B612, then fly with the birds to keep watch with the lamplighter."
+description = "Walk three tiny planets, watch their suns set, and follow a flock of migrating birds to your next stop. A short 3D exploration demo for Gizlet handhelds."
 tags = ["exploration", "3d", "solo", "relaxing"]
 color = "#374978"
 license = "MIT"
@@ -13,13 +13,14 @@ screenshots = [
     "docs/screenshots/b612.png",
     "docs/screenshots/troubles.png",
     "docs/screenshots/watch.png",
+    "docs/screenshots/storm.png",
 ]
 
 [names]
 zh-CN = "小王子"
 
 [descriptions]
-zh-CN = "在 B612 上帮玫瑰，然后跟着候鸟去陪点灯人守夜。"
+zh-CN = "徒步走过三颗小星球，看太阳落下，再跟着候鸟飞往下一站。一部为 Gizlet 掌机制作的短篇 3D 探索演示。"
 
 [about]
 en = "store/about.en.md"
@@ -67,8 +68,8 @@ actions = { zh-CN = "暂停菜单：设置、统计、存档" }
 
 [[controls]]
 button = "select"
-action = "Statistics"
-actions = { zh-CN = "统计" }
+action = "Journal: the planets and achievements"
+actions = { zh-CN = "游记：星球与成就" }
 
 [[packages]]
 target = "aarch64-unknown-linux-gnu"
