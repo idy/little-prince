@@ -15,7 +15,8 @@
 use crate::fx::{Burst, Fx, Particle};
 use crate::gl::{self, lighten, mix, rgb, rgba, Gl, Ink, Sprites};
 use crate::math::{any_perp, approach, place, smooth, v3, Frame, Rng, V3};
-use crate::mesh::{self, no_sway, Builder, Group, Kit, Tile};
+use crate::mesh::{self, no_sway, Builder, Bumps, Group, Kit, Tile};
+use crate::solid::{self, Shape, Solid};
 use crate::sound::{Sfx, Sounds};
 use crate::text::T;
 use crate::trouble::{self, Caterpillar, Cinder, Devil, Dust, Moth, PlanePart};
@@ -307,114 +308,401 @@ fn b612_spot(f: f32, s: f32) -> V3 {
     spot(f * B612_SPREAD, s * B612_SPREAD)
 }
 
-fn baobab(b: &mut Builder, n: V3, r: f32, rng: &mut Rng) {
-    let base = n * (r - 0.1);
+/// A random number generator of a thing's own, seeded by where it stands:
+/// its details then do not shift the rest of the planet's layout.
+fn local_rng(n: V3) -> Rng {
+    Rng::new((u64::from(n.x.to_bits()) << 32 | u64::from(n.z.to_bits())) ^ u64::from(n.y.to_bits()).rotate_left(17))
+}
+
+/// The lowest ground within `reach` of `n`: what something that wide stands
+/// on, so that none of its sides floats over a slope.
+fn seat(ground: &dyn Fn(V3) -> f32, n: V3, reach: f32) -> f32 {
+    let here = ground(n);
+    let x = any_perp(n);
+    (0..8).map(|k| ground(n.rotate(x.rotate(n, k as f32 / 8.0 * TAU), reach / here).norm())).fold(here, f32::min)
+}
+
+/// A facet's colour, a little lighter or darker by which way it faces.
+fn speckle(c: Color, out: V3, k: f32) -> Color {
+    gl::scale(c, 1.0 + (hash01(out * 7.3) - 0.5) * k)
+}
+
+/// Leaves of `col`, darker underneath (by `shade`) and lighter on top.
+fn foliage(col: Color, up: V3, shade: f32) -> impl Fn(V3, V3) -> Color {
+    move |_, out| {
+        let lit = smooth(out.dot(up) * 0.5 + 0.5);
+        speckle(mix(gl::scale(col, shade), lighten(col, 0.2 - shade * 0.08), lit), out, 0.2)
+    }
+}
+
+/// How far apart two angles are, 0 to PI.
+fn angle_apart(a: f32, b: f32) -> f32 {
+    ((a - b + PI).rem_euclid(TAU) - PI).abs()
+}
+
+/// Adds `s` to the scenery the prince bumps into, unless it is low enough to
+/// step over.
+fn keep_solid(solids: &mut Vec<Solid>, s: Solid) {
+    if s.h > solid::STEP {
+        solids.push(s);
+    }
+}
+
+/// A rough rock at `n` with semi-axes `size` (across along `x`, up, across),
+/// sunk into the lowest ground under it and coloured by `col`.
+fn boulder(
+    b: &mut Builder,
+    n: V3,
+    ground: &dyn Fn(V3) -> f32,
+    x: V3,
+    size: [f32; 3],
+    rough: f32,
+    col: &dyn Fn(V3, V3) -> Color,
+) -> Solid {
+    let z = n.cross(x);
+    let wide = size[0].max(size[2]);
+    // Between the ground under its middle and the lowest round it: sunk a
+    // little on the uphill side, never floating on the downhill one.
+    let foot = (seat(ground, n, wide * 0.7) + ground(n)) * 0.5;
+    let c = n * (foot + size[1] * 0.3);
+    let bumps = Bumps::new(&mut local_rng(n), rough);
+    let subdiv = if wide < 0.2 { 0 } else { 1 };
+    mesh::lump(b, c, [x * size[0], n * size[1], z * size[2]], subdiv, &bumps, col, &no_sway, true);
+    Solid::new(n, foot, (size[0] * size[2]).sqrt() * 0.95, size[1] * 1.3, Shape::Dome, true)
+}
+
+/// A baobab, as in the book: a fluted bottle of a trunk on spreading roots,
+/// its forked boughs tufted with leaves.
+fn baobab(b: &mut Builder, n: V3, ground: &dyn Fn(V3) -> f32, rng: &mut Rng) -> Solid {
+    let foot = ground(n) - 0.05;
+    let base = n * foot;
     let bark = rgb(0x9A7A62);
     let x = any_perp(n);
     let z = n.cross(x);
-    // A bottle-shaped trunk.
-    mesh::frustum(b, base, n, 14, (0.0, 0.55, 0.9, 0.68), bark, &no_sway, false);
-    mesh::frustum(b, base + n * 0.9, n, 14, (0.0, 0.68, 1.5, 0.34), gl::scale(bark, 1.05), &no_sway, true);
-    let top = base + n * 2.35;
+    let flute = local_rng(n).range(0.0, TAU);
+    // From below the ground, so a slope never shows under it.
+    const TRUNK: [(f32, f32); 10] = [
+        (-0.45, 0.86),
+        (0.0, 0.8),
+        (0.18, 0.7),
+        (0.5, 0.72),
+        (0.95, 0.75),
+        (1.4, 0.64),
+        (1.8, 0.46),
+        (2.15, 0.33),
+        (2.42, 0.3),
+        (2.5, 0.0),
+    ];
+    let ridges = |a: f32| (a * 9.0 + flute).sin();
+    mesh::lathe(
+        b,
+        base,
+        n,
+        &TRUNK,
+        18,
+        &|a, i| (1.0 + 0.05 * ridges(a) + 0.025 * (a * 4.0 + flute * 2.0 + i as f32).sin(), 0.0),
+        &|i, a, _| {
+            let c = mix(gl::scale(bark, 0.86), lighten(bark, 0.08), i as f32 / 8.0);
+            if ridges(a) < -0.4 {
+                gl::scale(c, 0.9)
+            } else {
+                c
+            }
+        },
+        true,
+        &no_sway,
+    );
+    for k in 0..5 {
+        let a = k as f32 / 5.0 * TAU + flute;
+        let out = x * a.cos() + z * a.sin();
+        let root = gl::scale(bark, 0.92);
+        mesh::frustum(
+            b,
+            base + out * 0.55 + n * 0.13,
+            (out - n * 0.45).norm(),
+            6,
+            (0.0, 0.17, 0.62, 0.03),
+            root,
+            &no_sway,
+            true,
+        );
+    }
+    let top = base + n * 2.4;
     for k in 0..7 {
         let a = k as f32 / 7.0 * TAU + rng.f() * 0.4;
         let out = x * a.cos() + z * a.sin();
         let dir = (out * 0.9 + n * 0.8).norm();
         let len = rng.range(0.9, 1.4);
-        mesh::frustum(b, top - n * 0.1, dir, 7, (0.0, 0.16, len, 0.06), bark, &no_sway, true);
-        let end = top + dir * len;
+        mesh::frustum(b, top - n * 0.1, dir, 7, (0.0, 0.17, len, 0.07), bark, &no_sway, true);
+        // A fork part way along, reaching up beside the bough.
+        let from = top + dir * (len * 0.55);
+        let fork = (dir + out.rotate(n, 0.9) * 0.6 + n * 0.3).norm();
+        mesh::frustum(b, from, fork, 5, (0.0, 0.08, len * 0.5, 0.035), bark, &no_sway, true);
         let s = rng.range(0.45, 0.7);
         let leaf = jitter(rgb(0x5C8F3E), rng, 0.1);
-        mesh::ellipsoid(b, end + n * 0.1, [x * s, n * (s * 0.6), z * s], 1, &|_| leaf, &no_sway, true);
+        let mut tufts = local_rng(from);
+        let end = top + dir * len + n * 0.1;
+        let bumps = Bumps::new(&mut tufts, 0.25);
+        mesh::lump(b, end, [x * s, n * (s * 0.6), z * s], 1, &bumps, &foliage(leaf, n, 0.72), &no_sway, true);
+        let tip = from + fork * (len * 0.5) + n * 0.05;
+        let s = s * 0.5;
+        let bumps = Bumps::new(&mut tufts, 0.25);
+        let twig = foliage(lighten(leaf, 0.05), n, 0.72);
+        mesh::lump(b, tip, [x * s, n * (s * 0.7), z * s], 0, &bumps, &twig, &no_sway, true);
     }
-    mesh::ellipsoid(b, top + n * 0.5, [x * 0.8, n * 0.45, z * 0.8], 1, &|_| rgb(0x548638), &no_sway, true);
+    let bumps = Bumps::new(&mut local_rng(top), 0.2);
+    let crown = foliage(rgb(0x548638), n, 0.72);
+    mesh::lump(b, top + n * 0.5, [x * 0.8, n * 0.45, z * 0.8], 1, &bumps, &crown, &no_sway, true);
+    Solid::new(n, foot, 0.78, 10.0, Shape::Column, false)
 }
 
-/// A tree: a round broadleaf (three crown blobs) or a pine (stacked cones).
-fn tree(b: &mut Builder, _kind: Kind, n: V3, r: f32, rng: &mut Rng) {
-    let base = n * (r - 0.05);
+/// A tree: a round broadleaf (a crown of leafy clumps over a trunk with a
+/// root flare) or a pine (tiers of drooping, ragged boughs).
+fn tree(b: &mut Builder, n: V3, ground: &dyn Fn(V3) -> f32, rng: &mut Rng) -> Solid {
+    let foot = ground(n) - 0.05;
+    let base = n * foot;
     let h = rng.range(1.1, 1.8);
     let x = any_perp(n).rotate(n, rng.range(0.0, TAU));
     let z = n.cross(x);
     let bark = rgb(0x7A5640);
+    let mut local = local_rng(n);
+    let up = (n + (x * local.range(-1.0, 1.0) + z * local.range(-1.0, 1.0)) * 0.05).norm();
+    let spin = local.range(0.0, TAU);
     if rng.f() < 0.35 {
-        mesh::frustum(b, base, n, 7, (0.0, 0.07, h * 0.3, 0.05), bark, &no_sway, false);
-        for (i, (y, rad, len)) in
-            [(0.18f32, 0.42f32, 0.5f32), (0.42, 0.33, 0.42), (0.64, 0.23, 0.36)].into_iter().enumerate()
-        {
-            let c = jitter(if i % 2 == 0 { rgb(0x3C7A4C) } else { rgb(0x4A8A56) }, rng, 0.06);
-            mesh::frustum(b, base + n * (y * h), n, 10, (0.0, rad * h * 0.8, len * h, 0.0), c, &no_sway, false);
-        }
-    } else {
-        mesh::frustum(b, base, n, 8, (0.0, 0.1, h * 0.5, 0.06), bark, &no_sway, false);
-        for (o, s) in [
-            (v3(0.0, 0.72, 0.0), 0.42f32),
-            (v3(0.24, 0.6, 0.12), 0.32),
-            (v3(-0.22, 0.62, -0.1), 0.3),
-            (v3(0.04, 0.9, -0.12), 0.28),
-        ] {
-            let c = base + x * (o.x * h) + n * (o.y * h) + z * (o.z * h);
-            let col = jitter(rgb(0x5E9A44), rng, 0.1);
-            let s = s * h;
-            mesh::ellipsoid(
+        let h = h * 1.15;
+        let cols = [rgb(0x3C7A4C), rgb(0x4A8A56), rgb(0x3C7A4C)].map(|c| jitter(c, rng, 0.06));
+        let trunk = [(0.0, 0.085), (0.3 * h, 0.06), (0.9 * h, 0.015)];
+        mesh::lathe(b, base, up, &trunk, 6, &|_, _| (1.0, 0.0), &|_, _, _| bark, true, &no_sway);
+        // Each tier's rim is ragged: bough tips droop between shorter ones.
+        let rim = move |a: f32, edge: bool| {
+            if !edge {
+                (1.0, 0.0)
+            } else if ((a + spin) / TAU * 12.0).round() as i32 % 2 == 0 {
+                (1.0, -0.05 * h)
+            } else {
+                (0.78, 0.0)
+            }
+        };
+        for t in 0..4 {
+            let tf = t as f32;
+            let (y0, rr) = ((0.2 + 0.18 * tf) * h, (0.36 - 0.07 * tf) * h);
+            let c = if t == 3 { lighten(cols[0], 0.06) } else { cols[t] };
+            let upper = [(y0, rr), (y0 + (0.34 - 0.03 * tf) * h, 0.0)];
+            mesh::lathe(
                 b,
-                c,
-                [x * s, n * (s * 0.85), z * s],
-                1,
-                &|p| mix(gl::scale(col, 0.75), lighten(col, 0.12), smooth((p - c).norm().dot(n) * 0.5 + 0.5)),
+                base,
+                up,
+                &upper,
+                12,
+                &|a, i| rim(a, i == 0),
+                &|_, _, out| speckle(c, out, 0.1),
+                false,
                 &no_sway,
-                true,
+            );
+            let under = [(y0 + 0.1 * h, 0.05), (y0, rr)];
+            mesh::lathe(
+                b,
+                base,
+                up,
+                &under,
+                12,
+                &|a, i| rim(a, i == 1),
+                &|_, _, _| gl::scale(c, 0.68),
+                false,
+                &no_sway,
             );
         }
+        Solid::new(n, foot, 0.36 * h * 0.85, 10.0, Shape::Column, false)
+    } else {
+        let h = 1.25 + (h - 1.1) * 0.9;
+        let trunk = [(0.0, 0.13), (0.1, 0.085), (0.45 * h, 0.065), (0.75 * h, 0.04)];
+        let flare = |a: f32, i: usize| (if i == 0 { 1.0 + 0.3 * (a * 3.0 + spin).sin().max(0.0) } else { 1.0 }, 0.0);
+        mesh::lathe(b, base, up, &trunk, 7, &flare, &|_, _, _| bark, true, &no_sway);
+        for k in [0.0f32, 2.4] {
+            let out = x.rotate(n, k + local.range(-0.4, 0.4));
+            let dir = (out * 0.7 + up).norm();
+            mesh::frustum(b, base + up * (0.42 * h), dir, 5, (0.0, 0.035, 0.32 * h, 0.018), bark, &no_sway, false);
+        }
+        // The crown clears the prince's head.
+        for (o, s) in [
+            (v3(0.0, 0.88, 0.0), 0.37f32),
+            (v3(0.26, 0.78, 0.13), 0.29),
+            (v3(-0.24, 0.8, -0.11), 0.28),
+            (v3(0.04, 1.06, -0.12), 0.26),
+        ] {
+            let c = base + x * (o.x * h) + up * (o.y * h) + z * (o.z * h);
+            let col = jitter(rgb(0x5E9A44), rng, 0.1);
+            let s = s * h;
+            let bumps = Bumps::new(&mut local, 0.22);
+            mesh::lump(b, c, [x * s, up * (s * 0.85), z * s], 1, &bumps, &foliage(col, n, 0.72), &no_sway, true);
+        }
+        Solid::new(n, foot, 0.12, 10.0, Shape::Column, false)
     }
 }
 
-fn bush(b: &mut Builder, n: V3, r: f32, rng: &mut Rng) {
+/// A bush of two or three leafy clumps, some of them in flower; at most
+/// `room` across from its middle.
+fn bush(b: &mut Builder, n: V3, ground: &dyn Fn(V3) -> f32, room: f32, rng: &mut Rng) -> Solid {
     let x = any_perp(n).rotate(n, rng.range(0.0, TAU));
     let z = n.cross(x);
-    let s = rng.range(0.14, 0.32);
+    let s = rng.range(0.14, 0.32).min(room / 1.3);
     let col =
         jitter([rgb(0x4E8236), rgb(0x5E9440), rgb(0x6FA348), rgb(0x8AAE4E)][(rng.next() % 4) as usize], rng, 0.08);
+    let foot = ground(n);
+    let mut local = local_rng(n);
+    let mut top = 0.0f32;
     for k in 0..(2 + rng.next() % 2) {
         let a = k as f32 * 2.2 + rng.f();
         let o = (x * a.cos() + z * a.sin()) * (s * 0.6);
         let ss = s * rng.range(0.6, 1.0);
         let c = gl::scale(col, rng.range(0.9, 1.12));
-        mesh::ellipsoid(b, n * (r + ss * 0.45) + o, [x * ss, n * (ss * 0.8), z * ss], 1, &|_| c, &no_sway, true);
+        let centre = n * (foot + ss * 0.4) + o;
+        let axes = [x * ss, n * (ss * 0.8), z * ss];
+        let bumps = Bumps::new(&mut local, 0.32);
+        mesh::lump(b, centre, axes, 1, &bumps, &foliage(lighten(c, 0.05), n, 0.84), &no_sway, true);
+        top = top.max(ss * 1.2);
+        if k == 0 && local.f() < 0.4 {
+            // Blossoms over its top, just proud of the leaves.
+            let petal = [rgb(0xFFFFFF), rgb(0xFFC2D4), rgb(0xFFE89A)][(local.next() % 3) as usize];
+            for _ in 0..5 {
+                let u = (v3(0.0, 0.9, 0.0) + local.dir() * 0.7).norm();
+                let out = (x * u.x + n * u.y + z * u.z).norm();
+                let p = centre + (axes[0] * u.x + axes[1] * u.y + axes[2] * u.z) * (bumps.at(u) * 1.04);
+                let (e, f) = (any_perp(out) * 0.022, out.cross(any_perp(out)) * 0.022);
+                b.tri([p - e, p + f, p + e], [(0.0, 0.0); 3], petal, out, None);
+                b.tri([p - e, p + e, p - f], [(0.0, 0.0); 3], gl::scale(petal, 0.94), out, None);
+            }
+        }
     }
+    Solid::new(n, foot, s * 1.3, top, Shape::Dome, false)
 }
 
-fn mossy_rock(b: &mut Builder, n: V3, r: f32, size: f32, rng: &mut Rng) {
+/// A rock on B612, mossy on top; at most `room` across from its middle.
+fn mossy_rock(b: &mut Builder, n: V3, ground: &dyn Fn(V3) -> f32, size: f32, room: f32, rng: &mut Rng) -> Solid {
     let x = any_perp(n).rotate(n, rng.range(0.0, TAU));
-    let z = n.cross(x);
-    let c = n * (r + size * 0.12);
     let stone = jitter(rgb(0x938C86), rng, 0.08);
     let moss = rgb(0x6F8F45);
-    let axes = [x * size, n * (size * rng.range(0.45, 0.7)), z * (size * rng.range(0.6, 0.9))];
-    mesh::ellipsoid(
-        b,
-        c,
-        axes,
-        if size < 0.2 { 0 } else { 1 },
-        &|p| mix(stone, moss, smooth(((p - c).norm().dot(n) - 0.35) / 0.3)),
-        &no_sway,
-        false,
-    );
+    let (hy, hz) = (rng.range(0.45, 0.7), rng.range(0.6, 0.9));
+    let size = size.min(room);
+    let col = |_: V3, out: V3| {
+        let c = speckle(stone, out, 0.18);
+        let c = mix(c, moss, smooth((out.dot(n) - 0.45) / 0.3) * (0.5 + 0.5 * hash01(out * 3.1)));
+        if hash01(out * 11.0) > 0.9 {
+            mix(c, rgb(0xC9C39A), 0.5)
+        } else {
+            c
+        }
+    };
+    boulder(b, n, ground, x, [size, size * hy, size * hz], 0.28, &col)
 }
 
 fn fence_post(b: &mut Builder, n: V3, r: f32) {
     mesh::frustum(b, n * (r - 0.03), n, 5, (0.0, 0.024, 0.3, 0.02), rgb(0x8E6342), &no_sway, true);
 }
 
-fn rock(b: &mut Builder, n: V3, r: f32, col: Color, size: f32, rng: &mut Rng) {
+/// A rock on the lamplighter's planet, or with `layers` the desert's
+/// sandstone, banded where its beds were laid down.
+fn rock(
+    b: &mut Builder,
+    n: V3,
+    ground: &dyn Fn(V3) -> f32,
+    col: Color,
+    size: f32,
+    layers: bool,
+    rng: &mut Rng,
+) -> Solid {
     let s = size * rng.range(0.7, 1.3);
     let x = any_perp(n).rotate(n, rng.range(0.0, TAU));
-    let z = n.cross(x);
     let c = jitter(col, rng, 0.08);
-    mesh::ellipsoid(b, n * (r + s * 0.15), [x * s, n * (s * 0.55), z * (s * 0.8)], 1, &|_| c, &no_sway, true);
+    let foot = ground(n);
+    let shade = |at: V3, out: V3| {
+        let k = speckle(c, out, 0.16);
+        let k = mix(gl::scale(k, 0.84), lighten(k, 0.08), smooth(out.dot(n) * 0.5 + 0.5));
+        if layers && ((at.len() - foot) * 34.0 / s.max(0.3)).sin() > 0.35 {
+            gl::scale(k, 0.9)
+        } else if !layers && hash01(out * 9.0) > 0.88 {
+            mix(k, rgb(0xD9D2B0), 0.45)
+        } else {
+            k
+        }
+    };
+    let (tall, rough) = if layers { (0.5, 0.18) } else { (0.6, 0.3) };
+    boulder(b, n, ground, x, [s, s * tall, s * 0.8], rough, &shade)
 }
 
-/// A tiny flower: a stem and a round head.
+/// One of B612's volcanoes, knee-high to the prince as in the book: a rough
+/// cone of rock with a ragged lip round its crater, dried lava down its
+/// flanks while it is active and moss on the extinct one, and loose stones
+/// round its foot. Returns where its smoke rises from, and what it blocks.
+fn volcano(b: &mut Builder, n: V3, ground: &dyn Fn(V3) -> f32, active: bool) -> (V3, Solid) {
+    let foot = ground(n) - 0.04;
+    let base = n * foot;
+    let mut rng = local_rng(n);
+    // Its flanks reach on below the ground, so a slope never shows under it;
+    // its crater holds a pool of lava just under the lip.
+    const RINGS: [(f32, f32); 12] = [
+        (-0.4, 0.74),
+        (0.0, 0.66),
+        (0.1, 0.6),
+        (0.22, 0.5),
+        (0.34, 0.41),
+        (0.45, 0.33),
+        (0.54, 0.28),
+        (0.61, 0.26),
+        (0.65, 0.2),
+        (0.645, 0.17),
+        (0.635, 0.15),
+        (0.63, 0.0),
+    ];
+    let p = [rng.range(0.0, TAU), rng.range(0.0, TAU), rng.range(0.0, TAU)];
+    let wobble = |a: f32, i: usize| match i {
+        0 | 1 => (1.0, 0.0),
+        7 | 8 => (1.0 + 0.04 * (a * 3.0 + p[0]).sin(), 0.022 * (a * 5.0 + p[1]).sin() + 0.01 * (a * 11.0 + p[2]).sin()),
+        9.. => (1.0, 0.0),
+        _ => {
+            let k = i as f32;
+            (1.0 + 0.07 * ((a * 4.0 + p[0] + k).sin() * 0.6 + (a * 7.0 + p[2] - k * 1.3).sin() * 0.4), 0.0)
+        }
+    };
+    let (low, high, lip, pit, floor) = if active {
+        (rgb(0x7D665A), rgb(0x8E6B57), rgb(0x5E4A43), rgb(0x3F2E2A), rgb(0xB4502A))
+    } else {
+        (rgb(0x8E8896), rgb(0x9C96A4), rgb(0x7A7484), rgb(0x5E5A68), rgb(0x6F8F45))
+    };
+    let flows = [rng.range(0.0, TAU), rng.range(0.0, TAU)];
+    let col = |band: usize, a: f32, out: V3| {
+        let i = band.saturating_sub(1);
+        let c = match i {
+            0..=5 => mix(low, high, i as f32 / 5.0),
+            6 => lip,
+            7 | 8 => pit,
+            _ => floor,
+        };
+        // Beds of ash, every other one a little darker.
+        let c = speckle(if i <= 5 && i % 2 == 1 { gl::scale(c, 0.93) } else { c }, out, 0.1);
+        if active && (2..=6).contains(&i) && flows.iter().any(|f| angle_apart(a, *f) < 0.24 - i as f32 * 0.02) {
+            mix(c, rgb(0x6B2A22), 0.65)
+        } else if !active && i <= 2 && hash01(out * 5.0) > 0.45 {
+            mix(c, rgb(0x6F8F45), 0.6)
+        } else {
+            c
+        }
+    };
+    mesh::lathe(b, base, n, &RINGS, 18, &wobble, &col, false, &no_sway);
+    let x = any_perp(n);
+    for _ in 0..6 {
+        let d = n.rotate(x.rotate(n, rng.range(0.0, TAU)), rng.range(0.66, 0.9) / foot).norm();
+        let size = rng.range(0.05, 0.1);
+        let stone = speckle(low, d, 0.3);
+        let bumps = Bumps::new(&mut rng, 0.3);
+        let at = d * (ground(d) + size * 0.2);
+        let axes = [x * size, n * (size * 0.6), n.cross(x) * (size * 0.8)];
+        mesh::lump(b, at, axes, 0, &bumps, &|_, out| speckle(stone, out, 0.2), &no_sway, false);
+    }
+    (base + n * 0.64, Solid::new(n, foot, 0.68, 0.65, Shape::Cone(0.22), false))
+}
+
+/// A tiny flower: a stem and a round head with a golden eye.
 fn flower(b: &mut Builder, n: V3, r: f32, col: Color, rng: &mut Rng) {
     // Seven triangles: a thin stem and a flat six-petal head facing the sky.
     let h = rng.range(0.05, 0.09);
@@ -425,13 +713,14 @@ fn flower(b: &mut Builder, n: V3, r: f32, col: Color, rng: &mut Rng) {
     let stem = rgb(0x5E9A4E);
     b.tri([base - x * 0.004, base + x * 0.004, head], [(0.0, 0.0); 3], stem, z, None);
     let rad = rng.range(0.016, 0.024);
+    let eye = if col.g > 0xD0 && col.b < 0x90 { rgb(0xE48A2C) } else { rgb(0xFFD54A) };
     for k in 0..6 {
         let a0 = k as f32 / 6.0 * TAU;
         let a1 = (k + 1) as f32 / 6.0 * TAU;
         let p0 = head + (x * a0.cos() + z * a0.sin()) * rad;
         let p1 = head + (x * a1.cos() + z * a1.sin()) * rad;
-        let c = if k % 2 == 0 { col } else { gl::scale(col, 0.92) };
-        b.tri([head + n * 0.004, p0, p1], [(0.0, 0.0); 3], c, n, Some([n; 3]));
+        let tip = if k % 2 == 0 { lighten(col, 0.1) } else { gl::scale(col, 0.92) };
+        b.tri_shaded([head + n * 0.004, p0, p1], [eye, tip, col], n, n);
     }
 }
 
@@ -697,6 +986,8 @@ pub struct World {
     /// The planet in miniature, ground and coarse scenery in one mesh, for
     /// the storybook: in colour, and as a blue ink sketch.
     pub mini: [Mesh; 2],
+    /// The scenery the prince cannot walk through.
+    solids: Vec<Solid>,
 }
 
 impl World {
@@ -801,11 +1092,16 @@ impl World {
             bump: None,
             bump_cool: 0.0,
             mini: unsafe { std::mem::zeroed() },
+            solids: Vec::new(),
         };
         let mut props = Builder::default();
         props.lo = Some(Box::default());
         let mut decor = Builder::default();
         let mut taken = vec![spawn];
+        let mut solids: Vec<Solid> = Vec::new();
+        // Flowers that would stand inside a solid are built here and thrown
+        // away, so the planet's random layout stays as it was.
+        let mut hidden = Builder::default();
         // Distances below are in world units: `ang` turns them into radians
         // on this planet and `within` into the cosine of that angle.
         let rad = kind.radius();
@@ -821,32 +1117,10 @@ impl World {
                 {
                     taken.push(n);
                     let active = i < 2;
-                    let k = 2.6;
-                    let base = n * (r(n) - 0.06);
-                    let col = if active { rgb(0x9C7462) } else { rgb(0x8E8896) };
-                    mesh::frustum(&mut props, base, n, 20, (0.0, 0.22 * k, 0.21 * k, 0.1 * k), col, &no_sway, false);
-                    mesh::frustum(
-                        &mut props,
-                        base + n * (0.2 * k),
-                        n,
-                        20,
-                        (0.0, 0.105 * k, 0.025 * k, 0.08 * k),
-                        gl::scale(col, 0.85),
-                        &no_sway,
-                        true,
-                    );
-                    let x = any_perp(n);
-                    mesh::ellipsoid(
-                        &mut props,
-                        base + n * (0.222 * k),
-                        [x * (0.085 * k), n * 0.01, n.cross(x) * (0.085 * k)],
-                        2,
-                        &|_| rgb(0x4A3530),
-                        &no_sway,
-                        true,
-                    );
+                    let (top, cone) = volcano(&mut props, n, r, active);
+                    solids.push(cone);
                     w.volcanoes.push(Volcano {
-                        top: base + n * (0.23 * k),
+                        top,
                         n,
                         active,
                         puff: rng.f(),
@@ -858,9 +1132,11 @@ impl World {
                 let rn = b612_spot(0.11, 0.06);
                 taken.push(rn);
                 w.rose = Some(Rose { n: rn, pos: rn * r(rn), open: 0.6, look: any_perp(rn), near: false });
+                solids.push(Solid::new(rn, r(rn), 0.15, 0.32, Shape::Column, false));
                 // A chair for watching sunsets, turned towards the sun.
                 let cn = b612_spot(-0.08, 0.14);
                 taken.push(cn);
+                solids.push(Solid::new(cn, r(cn), 0.14, 0.32, Shape::Column, false));
                 let f = Frame::new(cn * (r(cn) - 0.01), cn, -w.sun0);
                 let wood = rgb(0xB57D52);
                 for (x, z) in [(-1.0f32, -1.0f32), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
@@ -893,9 +1169,10 @@ impl World {
                 // far hill, and two more over the horizon to walk towards.
                 for bn in [b612_spot(0.72, 0.38), spot(1.75, -0.7), spot(-1.3, 1.25)] {
                     taken.push(bn);
-                    baobab(&mut props, bn, r(bn), &mut rng);
+                    solids.push(baobab(&mut props, bn, r, &mut rng));
                 }
-                // A wooden fence along the path by the rose.
+                // A wooden fence along the path by the rose, low enough to
+                // hop over.
                 let path = b612_path();
                 for w2 in path[30..58].windows(2).step_by(3) {
                     let (a, b) = (w2[0], w2[1]);
@@ -914,6 +1191,10 @@ impl World {
                         let x = d.cross(up).norm();
                         mesh::cuboid(&mut props, (q0 + q1) * 0.5, [d * 0.5, up * 0.014, x * 0.012], rgb(0xA8754C));
                     }
+                    for t in [0.0f32, 0.25, 0.5, 0.75, 1.0] {
+                        let p = p0.lerp(p1, t).norm();
+                        solids.push(Solid::new(p, r(p), 0.05, 0.24, Shape::Column, false));
+                    }
                 }
                 for n in
                     scatter(&mut rng, 7, ang(0.8), &mut taken, &|d| d.dot(V3::Y) > within(6.0) && off_path(d, 0.35))
@@ -929,20 +1210,24 @@ impl World {
                         seed: 0.0,
                     });
                 }
+                // Rocks and bushes leave room round the sprouts, the rose,
+                // the chair and where the prince arrives.
+                let keys: Vec<V3> = [spawn, rn, cn].into_iter().chain(w.sprouts.iter().map(|s| s.n)).collect();
+                let room = |n: V3| keys.iter().map(|k| (*k - n).len() * rad - 0.35).fold(0.6, f32::min).max(0.0);
                 // Woods and meadows thin out away from the path, so the far
                 // side of the planet stays open and cheap to draw.
                 let lush = |d: V3| 1.0 - 0.65 * smooth((path_dist(d) - 5.0) / 9.0);
                 for n in scatter(&mut rng, 80, ang(1.4), &mut taken, &|d| {
                     off_path(d, 0.9) && d.dot(V3::Y) < within(2.5) && hash01(d) < lush(d)
                 }) {
-                    tree(&mut props, Kind::B612, n, r(n), &mut rng);
+                    solids.push(tree(&mut props, n, r, &mut rng));
                 }
                 for n in scatter(&mut rng, 180, ang(0.5), &mut taken, &|d| off_path(d, 0.5) && hash01(d) < lush(d)) {
-                    bush(&mut props, n, r(n), &mut rng);
+                    keep_solid(&mut solids, bush(&mut props, n, r, room(n), &mut rng));
                 }
                 for n in scatter(&mut rng, 360, ang(0.36), &mut taken, &|d| off_path(d, 0.35)) {
                     let size = if rng.f() < 0.2 { rng.range(0.25, 0.5) } else { rng.range(0.06, 0.18) };
-                    mossy_rock(&mut props, n, r(n), size, &mut rng);
+                    keep_solid(&mut solids, mossy_rock(&mut props, n, r, size, room(n), &mut rng));
                 }
                 // Patches of flowers: daisies, pink, yellow and lilac.
                 let flowers =
@@ -961,13 +1246,19 @@ impl World {
                     let t2 = c.cross(t1);
                     for _ in 0..(2 + rng.next() % 5) {
                         let n = (c + t1 * rng.range(-spread, spread) + t2 * rng.range(-spread, spread)).norm();
-                        flower(&mut decor, n, r(n), col, &mut rng);
+                        let into = if solid::outside(&solids, n, 0.03) { &mut decor } else { &mut hidden };
+                        flower(into, n, r(n), col, &mut rng);
                     }
                 }
                 let bare = taken.clone();
                 let clear = within(0.16);
-                let keep =
-                    move |d: V3| path_dist(d) > 0.28 && hash01(d) < lush(d) && bare.iter().all(|t| t.dot(d) < clear);
+                let solids = &solids;
+                let keep = move |d: V3| {
+                    path_dist(d) > 0.28
+                        && hash01(d) < lush(d)
+                        && bare.iter().all(|t| t.dot(d) < clear)
+                        && solid::outside(solids, d, 0.05)
+                };
                 grass = mesh::grass(
                     &mut rng,
                     30000,
@@ -1005,8 +1296,10 @@ impl World {
                 mesh::frustum(&mut props, base, ln, 10, (0.0, 0.02, 0.84, 0.016), iron, &no_sway, true);
                 mesh::frustum(&mut props, base + ln * 0.84, ln, 10, (0.0, 0.03, 0.03, 0.03), iron, &no_sway, true);
                 w.lamp = Some(LampPost { n: ln, head: base + ln * 0.93, lit: false, on: 0.0, out: 0.0 });
+                solids.push(Solid::new(ln, r(ln), 0.08, 10.0, Shape::Column, false));
                 let kn = ln.rotate(any_perp(ln).rotate(ln, 1.2), ang(0.25));
                 taken.push(kn);
+                solids.push(Solid::new(kn, r(kn), 0.15, 10.0, Shape::Column, false));
                 w.keeper = Some(Keeper {
                     n: kn,
                     pos: kn * r(kn),
@@ -1018,10 +1311,16 @@ impl World {
                 // A bare, stony little world: boulders, pebbles, and a few
                 // flowers and tufts sheltering between them.
                 for n in scatter(&mut rng, 40, ang(2.5), &mut taken, &|d| d.dot(ln) < within(1.5)) {
-                    rock(&mut props, n, r(n), rgb(0x9C8E88), rng.range(0.25, 0.6), &mut rng);
+                    keep_solid(
+                        &mut solids,
+                        rock(&mut props, n, &r, rgb(0x9C8E88), rng.range(0.25, 0.6), false, &mut rng),
+                    );
                 }
                 for n in scatter(&mut rng, 260, ang(0.6), &mut taken, &|d| d.dot(ln) < within(1.0)) {
-                    rock(&mut props, n, r(n), rgb(0xA89A92), rng.range(0.04, 0.14), &mut rng);
+                    keep_solid(
+                        &mut solids,
+                        rock(&mut props, n, &r, rgb(0xA89A92), rng.range(0.04, 0.14), false, &mut rng),
+                    );
                 }
                 let gap = within(0.17);
                 let mut placed = 0;
@@ -1030,7 +1329,8 @@ impl World {
                     if taken.iter().all(|t| t.dot(n) < gap) && hash01(n * 3.0) < 0.5 {
                         placed += 1;
                         let c = [rgb(0xFFFFFF), rgb(0xFFB8C8), rgb(0xFFE27A)][(rng.next() % 3) as usize];
-                        flower(&mut decor, n, r(n), c, &mut rng);
+                        let into = if solid::outside(&solids, n, 0.03) { &mut decor } else { &mut hidden };
+                        flower(into, n, r(n), c, &mut rng);
                     }
                 }
                 let bare = taken.clone();
@@ -1038,7 +1338,9 @@ impl World {
                     &mut rng,
                     9000,
                     &r,
-                    &|d| bare.iter().all(|t| t.dot(d) < gap) && hash01(d * 3.0) < 0.5,
+                    &|d| {
+                        bare.iter().all(|t| t.dot(d) < gap) && hash01(d * 3.0) < 0.5 && solid::outside(&solids, d, 0.04)
+                    },
                     (0.04, 0.1),
                     &[rgb(0x8FB070), rgb(0xA0BE7A)],
                 );
@@ -1114,6 +1416,28 @@ impl World {
                     );
                 }
                 w.prop = Some(f.moved(v3(0.0, 0.08, 0.6)));
+                // The aeroplane is solid, and its upper wing and nose can be
+                // stood on.
+                for (x, z, wide, stand) in [
+                    (-0.6f32, 0.14f32, 0.16f32, true),
+                    (-0.3, 0.14, 0.16, true),
+                    (0.0, 0.14, 0.16, true),
+                    (0.3, 0.14, 0.16, true),
+                    (0.6, 0.14, 0.16, true),
+                    (0.0, 0.45, 0.14, true),
+                    (0.0, -0.48, 0.11, false),
+                ] {
+                    let d = f.at(v3(x, 0.0, z)).norm();
+                    let top = if z.abs() < 0.3 {
+                        0.32
+                    } else if stand {
+                        0.2
+                    } else {
+                        0.31
+                    };
+                    let base = r(d);
+                    solids.push(Solid::new(d, base, wide, f.at(v3(x, top, z)).len() - base, Shape::Column, stand));
+                }
                 let fox = Fox::new(spawn);
                 taken.push(fox.n);
                 w.fox = Some(fox);
@@ -1132,10 +1456,13 @@ impl World {
                 let field_edge = within(1.6);
                 let off_field = within(2.4);
                 for n in scatter(&mut rng, 30, ang(3.0), &mut taken, &|d| d.dot(wheat) < off_field) {
-                    rock(&mut props, n, r(n), rgb(0xB08A70), rng.range(0.3, 0.7), &mut rng);
+                    keep_solid(
+                        &mut solids,
+                        rock(&mut props, n, &r, rgb(0xB08A70), rng.range(0.3, 0.7), true, &mut rng),
+                    );
                 }
                 for n in scatter(&mut rng, 90, ang(1.2), &mut taken, &|d| d.dot(wheat) < off_field) {
-                    rock(&mut props, n, r(n), rgb(0xB9937A), 0.12, &mut rng);
+                    keep_solid(&mut solids, rock(&mut props, n, &r, rgb(0xB9937A), 0.12, true, &mut rng));
                 }
                 for n in scatter(&mut rng, 140, ang(0.8), &mut taken, &|d| d.dot(wheat) < off_field) {
                     let c = jitter(rgb(0x9C8F5A), &mut rng, 0.1);
@@ -1152,7 +1479,12 @@ impl World {
                 }
                 let bare = taken.clone();
                 let clear = within(0.15);
-                let field = move |d: V3| d.dot(wheat) > field_edge && bare.iter().all(|t| t.dot(d) < clear);
+                let solids = &solids;
+                let field = move |d: V3| {
+                    d.dot(wheat) > field_edge
+                        && bare.iter().all(|t| t.dot(d) < clear)
+                        && solid::outside(solids, d, 0.05)
+                };
                 grass = mesh::grass_in(
                     &mut rng,
                     3500,
@@ -1165,7 +1497,10 @@ impl World {
                 // Dry tufts here and there over the dunes.
                 let bare = taken.clone();
                 let tufts = move |d: V3| {
-                    d.dot(wheat) < off_field && hash01(d * 2.0) < 0.12 && bare.iter().all(|t| t.dot(d) < clear)
+                    d.dot(wheat) < off_field
+                        && hash01(d * 2.0) < 0.12
+                        && bare.iter().all(|t| t.dot(d) < clear)
+                        && solid::outside(solids, d, 0.05)
                 };
                 grass.append(&mesh::grass(
                     &mut rng,
@@ -1179,6 +1514,7 @@ impl World {
                 w.labels = [T::Tamed, T::PlaneParts, T::Tamed];
             }
         }
+        w.solids = solids;
         if w.needs == [0; 3] {
             w.needs = [w.total, 0, 0];
             w.labels = [w.name().2; 3];
@@ -1224,6 +1560,30 @@ impl World {
 
     pub fn surface(&self, n: V3) -> f32 {
         ground_r(self.kind, n)
+    }
+
+    /// `wish`, a way for the prince to walk from `n` with his feet `feet`
+    /// from the centre, bent round the scenery within `reach`; and whether
+    /// to hop over what is ahead instead.
+    pub fn steer(&self, n: V3, feet: f32, wish: V3, reach: f32) -> (V3, bool) {
+        solid::steer(&self.solids, n, feet, wish, reach)
+    }
+
+    /// For close-up captures: where the first active volcano stands, or the
+    /// tree or large rock nearest the spawn.
+    pub fn sight(&self, what: &str) -> Option<V3> {
+        if what == "volcano" {
+            return self.volcanoes.iter().find(|v| v.active).map(|v| v.n * ground_r(self.kind, v.n));
+        }
+        let tree = what == "tree";
+        let found = self.solids.iter().filter(|s| {
+            if tree {
+                s.h >= 10.0 && s.r < 0.7
+            } else {
+                s.shape == Shape::Dome && s.stand && s.r > 0.3
+            }
+        });
+        found.max_by(|a, b| a.n.dot(self.spawn).total_cmp(&b.n.dot(self.spawn))).map(|s| s.n * s.base)
     }
 
     pub fn sun(&self, t: f32) -> V3 {
@@ -1673,7 +2033,8 @@ impl World {
             let d = n.rotate(side, self.rng.range(0.7, 1.6) / rad).norm();
             let clear = self.sprouts.iter().all(|o| (o.n - d).len() * rad > 0.45)
                 && self.rose.as_ref().is_none_or(|r| (r.n - d).len() * rad > 0.9)
-                && path_dist(d) > 0.35;
+                && path_dist(d) > 0.35
+                && solid::outside(&self.solids, d, -0.2);
             if clear {
                 let pos = d * ground(d);
                 let phase = self.rng.f() * TAU;
@@ -1701,7 +2062,16 @@ impl World {
         let mut stomped = Vec::new();
         let mut bumped = None;
         for (i, c) in self.caterpillars.iter_mut().enumerate() {
-            c.update(dt, goal, rad);
+            // They crawl round rocks and trunks on the way to the rose.
+            let to = (goal - c.n).flatten(c.n);
+            let way = if to.len() * rad > 1.0 {
+                let (dir, _) = solid::steer(&self.solids, c.n, ground(c.n), to.norm(), 0.8);
+                c.n.rotate(c.n.cross(dir).norm(), 0.6 / rad).norm()
+            } else {
+                goal
+            };
+            c.update(dt, way, rad);
+            c.n = solid::push_out(&self.solids, c.n, ground(c.n), 0.06).0;
             if !c.crawling() {
                 continue;
             }
@@ -1898,6 +2268,7 @@ impl World {
         };
         if let Some(fox) = &mut self.fox {
             scored |= fox.update(dt, p, lead, fx, snd);
+            fox.n = solid::push_out(&self.solids, fox.n, ground_r(Kind::Desert, fox.n), 0.12).0;
         }
         let fox_at = self.fox.as_ref().map(|f| on(f.n));
         for q in &mut self.plane_parts {
@@ -2270,9 +2641,10 @@ impl World {
             if v.active {
                 let x = any_perp(v.n);
                 let glow = 1.0 + 0.4 * (t * 3.0 + v.puff).sin() + v.pressure.max(0.0) * 1.5;
+                // The lava pool in its crater.
                 gl.part(
                     kit.ball,
-                    place(v.top - v.n * 0.004, v.n, x, v3(0.07, 0.008, 0.07)),
+                    place(v.top - v.n * 0.004, v.n, x, v3(0.15, 0.008, 0.15)),
                     rgb(0xFF8A3D),
                     glow,
                     Ink::None,
@@ -2697,6 +3069,16 @@ fn draw_fox(gl: &Gl, kit: &Kit, f: &Fox, r: f32, t: f32) {
         let s = 0.035 + kf * 0.007;
         let c = if k == 4 { cream } else { orange };
         gl.part(kit.ball, place(p, d, b.y, v3(s, s * 1.3, s)), c, 0.0, ri);
+    }
+}
+
+impl crate::player::Terrain for World {
+    fn support(&self, n: V3) -> f32 {
+        solid::support(&self.solids, n, ground_r(self.kind, n))
+    }
+
+    fn collide(&self, n: V3, feet: f32) -> (V3, Option<V3>) {
+        solid::push_out(&self.solids, n, feet, solid::BODY)
     }
 }
 

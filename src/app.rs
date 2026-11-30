@@ -656,6 +656,14 @@ impl App {
         self.planet_t = 0.0;
     }
 
+    /// Puts the prince at `n` facing `face`, the camera behind him (for
+    /// captures).
+    pub fn place_player(&mut self, n: V3, face: V3) {
+        let r = self.world().surface(n);
+        self.player.teleport(n, face, r, 0.0);
+        self.cam_fwd = self.player.face;
+    }
+
     /// The birds carry the traveller to planet `to`.
     pub fn begin_flight(&mut self, to: usize) {
         if self.mode != Mode::Play || to == self.cur {
@@ -709,8 +717,12 @@ impl App {
             // Slow near a spot to stand on, or a caterpillar to land on.
             dir.norm() * if (still && d < arrive + 0.4) || (hop && d < 0.7) { 0.45 } else { 1.0 }
         };
+        // Round the scenery in the way, or over it when it is low.
+        let feet = self.player.radius + self.player.alt;
+        let reach = if d < 0.05 { 1.6 } else { d.min(1.6) };
+        let (wish, over) = self.world().steer(n, feet, wish, reach);
         self.auto_jump -= dt;
-        let jump = if hop { d < 0.32 } else { !still && self.auto_jump < 0.0 };
+        let jump = over || if hop { d < 0.32 } else { !still && self.auto_jump < 0.0 };
         if self.auto_jump < 0.0 {
             self.auto_jump = self.rng.range(2.5, 5.0);
         }
@@ -872,7 +884,7 @@ impl App {
         let t = self.t;
         let wind = self.world().wind();
         let w = &self.worlds[self.cur];
-        self.player.update(dt, wish, jump, |n| w.surface(n), self.mode == Mode::Fly, wind, t);
+        self.player.update(dt, wish, jump, w, self.mode == Mode::Fly, wind, t);
         let (axis, ang) = self.player.moved;
         let n = self.player.n;
         self.cam_fwd = self.cam_fwd.rotate(axis, ang).flatten(n).norm();

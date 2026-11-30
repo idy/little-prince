@@ -36,6 +36,27 @@ things stay walkable when a radius changes. Scenery is densest along paths and
 round landmarks and thins out over open ground, which keeps the far side of a
 planet cheap to draw.
 
+### Scenery
+
+The scenery is built in code at start-up in a flat-shaded, low-poly style
+whose facets catch the toon light. Rocks and leafy crowns are rough lumps:
+icospheres pushed in and out by a few waves. Volcanoes, trunks and pine tiers
+are shapes turned round an axis, with ragged rims. Large things sit on the
+lowest ground under them, so no side floats over a slope. Each thing takes its
+details from a random number generator seeded by where it stands, so
+refining a model does not move the rest of a planet's layout.
+
+Volcanoes, rocks, trunks, bushes, the fence, the rose's globe, the chair, the
+lamp, the lamplighter and the biplane are solid (`src/solid.rs`). Seen from
+above each is a circle whose radius shrinks with height (a column, a cone or
+a dome), so the prince slides round it at its foot and can come closer in a
+jump. Things lower than a step (0.1 units) are walked over and the fence is
+low enough to hop. Rocks and the biplane's upper wing and nose can be stood
+on; walking off their edge drops him. Grass, flowers and spreading sprouts
+keep out of solids, and rocks and bushes leave room round the sprouts, the
+rose, the chair and the spawn. Caterpillars crawl round solids on their way
+to the rose, and autoplay steers round them or hops the low ones.
+
 ## Structure
 
 1. **Star map.** X opens a map of the three planets joined by the migrating
@@ -71,7 +92,7 @@ on a starry background, drawn at 640×480:
   pages: the planet the journey stopped on, its tasks and play time.
 - **Star chart.** A parchment sheet with torn edges and watercolour clouds.
   The three planets are the planets themselves in miniature (their coarse
-  ground and scenery in one mesh, simplified to about 5,000 to 12,500
+  ground and scenery in one mesh, simplified to about 5,000 to 14,000
   triangles) turning slowly: in colour once visited, as blue ink sketches
   before that, with a gold ring round the current one. Dotted bird routes
   join them; a locked route is drawn faint. Left and right move between

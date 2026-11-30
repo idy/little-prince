@@ -45,6 +45,7 @@ mod player;
 mod prof;
 mod save;
 mod script;
+mod solid;
 mod sound;
 mod stats;
 mod text;
@@ -435,6 +436,52 @@ fn setup_capture(app: &mut App, c: &input::Controls) {
                 app.player.teleport(n, face, r, 0.0);
             }
             step(app, at.min(3.0));
+        }
+        "volcano" | "woods" | "boulders" | "sandstone" => {
+            // Scenery up close: the prince a couple of steps from one of
+            // B612's active volcanoes, from the tree nearest where he
+            // arrives, or from the nearest large rock on the lamplighter's
+            // planet or in the desert, looking at it.
+            let (idx, what) = match scene.as_str() {
+                "volcano" => (0, "volcano"),
+                "woods" => (0, "tree"),
+                "boulders" => (1, "rock"),
+                _ => (2, "rock"),
+            };
+            app.start_play(idx);
+            step(app, 0.2);
+            let w = &app.worlds[idx];
+            if let Some(at) = w.sight(what) {
+                let s = at.norm();
+                let toward = (w.spawn - s).flatten(s).norm();
+                let n = s.rotate(s.cross(toward).norm(), 1.9 / w.radius).norm();
+                let face = (s - n).flatten(n).norm();
+                app.place_player(n, face);
+            }
+            step(app, at);
+        }
+        "bump" => {
+            // The prince walking straight at an active volcano for three
+            // seconds: he stops against its flank rather than inside it.
+            app.start_play(0);
+            step(app, 0.2);
+            let w = &app.worlds[0];
+            let radius = w.radius;
+            if let Some(at) = w.sight("volcano") {
+                let s = at.norm();
+                let toward = (w.spawn - s).flatten(s).norm();
+                let n = s.rotate(s.cross(toward).norm(), 1.6 / radius).norm();
+                app.place_player(n, (s - n).flatten(n).norm());
+                let mut hold = input::Controls::new();
+                hold.replay = true;
+                hold.scripted = vec![input::Button::Up];
+                for k in 0..180 {
+                    hold.poll(1.0 / 60.0, k as f64 / 60.0);
+                    app.update(1.0 / 60.0, &hold);
+                }
+                eprintln!("bump: the prince stands {:.2} from the volcano's axis", (app.player.n - s).len() * radius);
+            }
+            step(app, 0.5);
         }
         "b612" | "lamp" | "desert" | "fly" => {
             let idx = match scene.as_str() {

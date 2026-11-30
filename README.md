@@ -42,9 +42,10 @@ A 3D game for [Gizlet OS](https://github.com/gizlet/os) handhelds such as the R3
 
 | | |
 | --- | --- |
-| B612 | A planet 18 units in radius with rolling hills, a dirt path, 30,000 blades of grass parting around the hero, flowers, bushes, mossy rocks, three baobabs, smoking volcanoes, the rose under its glass, clouds and butterflies. Pull up the spreading baobab sprouts, sweep the volcanoes and turn the caterpillars into butterflies. |
-| The lamplighter's planet | The smallest, 15 units in radius, stony and bare, where a day lasts 14 seconds. The lamplighter lights his lamp at dusk and puts it out at dawn. At night snuffer moths flutter in to put it out. |
-| The desert | The largest, 25 units in radius: dunes, a field of wheat and a crashed biplane. Sandstorms blow in every minute or so, hiding the way and raising dust devils. Tame the fox, who then follows the prince and digs up two of the aviator's four lost parts. |
+| B612 | A planet 18 units in radius with rolling hills, a dirt path, 30,000 blades of grass parting around the hero, flowers with golden eyes, leafy bushes (some in flower), faceted mossy rocks, broadleaf trees and ragged pines, three fluted baobabs on spreading roots, two smoking volcanoes streaked with old lava and a mossy extinct one, the rose under its glass, clouds and butterflies. Pull up the spreading baobab sprouts, sweep the volcanoes and turn the caterpillars into butterflies. |
+| The lamplighter's planet | The smallest, 15 units in radius, stony and bare, with lichen on its boulders, where a day lasts 14 seconds. The lamplighter lights his lamp at dusk and puts it out at dawn. At night snuffer moths flutter in to put it out. |
+| The desert | The largest, 25 units in radius: dunes, banded sandstone, a field of wheat and a crashed biplane whose wing can be stood on. Sandstorms blow in every minute or so, hiding the way and raising dust devils. Tame the fox, who then follows the prince and digs up two of the aviator's four lost parts. |
+| The scenery | Volcanoes, rocks, trunks, bushes, the fence, the lamp and the biplane are solid: the prince slides round them, steps over pebbles, hops the fence and can jump onto rocks and stand on top. Grass and flowers keep out of them, and autoplay walks round them. |
 | The hero | The little prince's 27-bone rig with idle, walk, run, jump, landing and cheer, blended into each other and timed to the hero's speed so the feet do not slide, skinned on the CPU. |
 | The look | Toon lighting with soft shadow colours, ink outlines, a sun that circles each planet, stars and shooting stars, fog, bloom and a paper texture at the high effects level. |
 | The HUD | FPS with a frame-time graph, whole-machine and own CPU use, free and total memory, the app's memory, SoC temperature and CPU clock. |
@@ -96,7 +97,7 @@ Left alone on the title for 12 seconds, it plays by itself (autoplay) and moves 
 | `LITTLEPRINCE_SKIP=hero,heroink,skin,world,grass,props,flowers,troubles,backdrop,sky,alpha,glass,glow,bloom` | Leave parts out, for measuring their cost |
 | `LITTLEPRINCE_FPS=60` | Frame rate cap; `0` leaves the pace to the display |
 | `LITTLEPRINCE_SECONDS=80` | Quit after that many seconds, for scripted runs |
-| `LITTLEPRINCE_CAPTURE=FILE.png` | Render one frame to a PNG and exit, saving nothing; `LITTLEPRINCE_SCENE` is `title` (or `cover`), `b612`, `lamp`, `desert`, `fly`, `journeys`, `pause`, `settings`, `statistics`, `starmap`, `chapter`, `turn` (a page halfway over), `dialog`, `journal`, `ending`, `troubles` (a volcano throwing cinders, with stardust in hand), `watch` (moths at the lamp), `storm` (a sandstorm), `keeper` and `foxclose` (close-ups), `model` or `icon`, and `LITTLEPRINCE_AT` the seconds of autoplay before it |
+| `LITTLEPRINCE_CAPTURE=FILE.png` | Render one frame to a PNG and exit, saving nothing; `LITTLEPRINCE_SCENE` is `title` (or `cover`), `b612`, `lamp`, `desert`, `fly`, `journeys`, `pause`, `settings`, `statistics`, `starmap`, `chapter`, `turn` (a page halfway over), `dialog`, `journal`, `ending`, `troubles` (a volcano throwing cinders, with stardust in hand), `watch` (moths at the lamp), `storm` (a sandstorm), `keeper` and `foxclose` (close-ups), `volcano`, `woods`, `boulders` and `sandstone` (scenery up close), `model` or `icon`, and `LITTLEPRINCE_AT` the seconds of autoplay before it |
 | `LITTLEPRINCE_SCRIPT=FILE` | Replay the button presses in FILE at 60 steps a second, checking the game's state as it goes; exits with status 1 if a check fails. `assist SECS` lets the game play the planet's task for that long (format in `src/script.rs`) |
 
 ```sh
@@ -124,7 +125,7 @@ Install Python 3.11 or newer, [zig](https://ziglang.org), and the Rust `aarch64-
 
 ```sh
 GIZLET_RAYLIB_LIB=/path/to/folder/with/libraylib.so scripts/package.sh
-scp dist/io.github.li3g.littleprince-0.3.4-aarch64-unknown-linux-gnu-lite.gzl root@DEVICE:/tmp/littleprince.gzl
+scp dist/io.github.li3g.littleprince-0.4.0-aarch64-unknown-linux-gnu-lite.gzl root@DEVICE:/tmp/littleprince.gzl
 ssh root@DEVICE 'gizlet install /tmp/littleprince.gzl'
 ```
 
@@ -157,8 +158,9 @@ Do not pin the GPU clock by hand: setting `min_freq` of `/sys/class/devfreq/ff40
 | `src/world.rs` | The three planets: ground, scenery, the rose, sprouts, volcanoes, the lamplighter's lamp, the fox's ways, the biplane, the sandstorm, sky and stars |
 | `src/hero.rs` | Loading the hero model, animation blending, bone matrices, CPU skinning |
 | `src/player.rs` | Walking on a sphere, jumps, the procedural prince used when no model is found |
+| `src/solid.rs` | The scenery the prince bumps into, slides round and stands on, and how autoplay steers round it |
 | `src/gl.rs` | Shaders, materials, batching, GPU skinning, outlines, post-processing |
-| `src/mesh.rs` | Mesh building, planets, grass, cells |
+| `src/mesh.rs` | Mesh building, planets, grass, cells, rough lumps for rocks and leaves, shapes turned round an axis |
 | `src/fx.rs` | Particles and ripples |
 | `src/sound.rs` | Synthesized sound effects |
 | `src/hud.rs`, `src/text.rs` | The HUD and menus, strings in Chinese and English, font atlases |

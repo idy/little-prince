@@ -56,6 +56,17 @@ impl Builder {
         }
     }
 
+    /// One triangle like `tri`, with a colour at each corner.
+    pub fn tri_shaded(&mut self, mut t: [V3; 3], mut c: [Color; 3], out: V3, normal: V3) {
+        if (t[1] - t[0]).cross(t[2] - t[0]).dot(out) < 0.0 {
+            t.swap(1, 2);
+            c.swap(1, 2);
+        }
+        for k in 0..3 {
+            self.push(t[k], normal, (0.0, 0.0), c[k]);
+        }
+    }
+
     /// The same triangles with shared vertices merged and an index buffer, so
     /// each vertex is shaded once instead of once per triangle. Stays
     /// unindexed if it would need more than 65535 vertices.
@@ -552,6 +563,120 @@ pub fn cuboid(b: &mut Builder, c: V3, axes: [V3; 3], col: Color) {
     }
 }
 
+/// Waves that push a lump in and out. They depend only on the direction
+/// from the lump's centre, so facets that share a corner keep it shared.
+pub struct Bumps {
+    waves: [(V3, f32); 4],
+    amount: f32,
+}
+
+impl Bumps {
+    pub fn new(rng: &mut Rng, amount: f32) -> Bumps {
+        let mut wave = |k: f32| (rng.dir() * (k * rng.range(0.8, 1.25)), rng.range(0.0, TAU));
+        Bumps { waves: [wave(1.7), wave(2.6), wave(3.7), wave(5.1)], amount }
+    }
+
+    /// How far out the surface lies towards `u`, about 1.
+    pub fn at(&self, u: V3) -> f32 {
+        let s: f32 = self.waves.iter().zip([1.0, 0.6, 0.4, 0.25]).map(|((k, p), w)| (k.dot(u) + p).sin() * w).sum();
+        1.0 + self.amount * s * 0.5
+    }
+}
+
+/// A rough lump: an ellipsoid pushed in and out by `bumps` and shaded flat,
+/// so each facet catches the light on its own; for rocks and leafy crowns.
+/// `col` colours a facet by its centre and outward normal. With `lo` the
+/// coarser copy for the middle distance gets the lump one subdivision lower.
+#[allow(clippy::too_many_arguments)]
+pub fn lump(
+    b: &mut Builder,
+    c: V3,
+    axes: [V3; 3],
+    subdiv: u32,
+    bumps: &Bumps,
+    col: &dyn Fn(V3, V3) -> Color,
+    sway: Sway,
+    lo: bool,
+) {
+    if let Some(coarse) = b.lo.as_deref_mut().filter(|_| lo) {
+        lump(coarse, c, axes, subdiv.saturating_sub(1), bumps, col, sway, false);
+    }
+    let [ax, ay, az] = axes;
+    let map = |u: V3| c + (ax * u.x + ay * u.y + az * u.z) * bumps.at(u);
+    for f in icosphere(subdiv) {
+        let p = f.map(map);
+        let centre = (p[0] + p[1] + p[2]) * (1.0 / 3.0);
+        let mut out = (p[1] - p[0]).cross(p[2] - p[0]).norm();
+        if out.dot(centre - c) < 0.0 {
+            out = -out;
+        }
+        b.tri(p, p.map(|q| (sway(q), 0.0)), col(centre, out), out, None);
+    }
+}
+
+/// A surface of revolution round `up` from `base`: `rings` of (height,
+/// radius) from the bottom up, a zero radius closing it to a point. Each
+/// corner's radius is scaled and its height raised by `wobble(angle, ring)`,
+/// and `col(ring, angle, normal)` colours the band above each ring. Facets
+/// are shaded flat unless `smooth`. The coarser copy has half the sides.
+#[allow(clippy::too_many_arguments)]
+pub fn lathe(
+    b: &mut Builder,
+    base: V3,
+    up: V3,
+    rings: &[(f32, f32)],
+    sides: usize,
+    wobble: &dyn Fn(f32, usize) -> (f32, f32),
+    col: &dyn Fn(usize, f32, V3) -> Color,
+    smooth: bool,
+    sway: Sway,
+) {
+    if let Some(coarse) = b.lo.as_deref_mut() {
+        lathe(coarse, base, up, rings, (sides / 2).max(3), wobble, col, smooth, sway);
+    }
+    let up = up.norm();
+    let x = any_perp(up);
+    let z = up.cross(x);
+    let angle = |j: usize| (j % sides) as f32 / sides as f32 * TAU;
+    let corner = |i: usize, j: usize| {
+        let a = angle(j);
+        let (y, r) = rings[i];
+        let (k, dy) = wobble(a, i);
+        base + up * (y + dy) + (x * a.cos() + z * a.sin()) * (r * k)
+    };
+    let grid: Vec<Vec<V3>> = (0..rings.len()).map(|i| (0..=sides).map(|j| corner(i, j)).collect()).collect();
+    let bands = rings.len().saturating_sub(1);
+    // The normal of the band between rings i and i+1, sides j and j+1, from
+    // its diagonals: they stay apart where a ring closes to a point.
+    let face = |i: usize, j: usize| (grid[i + 1][j + 1] - grid[i][j]).cross(grid[i + 1][j] - grid[i][j + 1]).norm();
+    let faces: Vec<Vec<V3>> = (0..bands).map(|i| (0..sides).map(|j| face(i, j)).collect()).collect();
+    let smooth_n = |i: usize, j: usize| {
+        let mut n = V3::ZERO;
+        for band in [i.wrapping_sub(1), i] {
+            if band < bands {
+                n += faces[band][j % sides] + faces[band][(j + sides - 1) % sides];
+            }
+        }
+        n.norm()
+    };
+    for i in 0..bands {
+        for j in 0..sides {
+            let out = faces[i][j];
+            let c = col(i, (angle(j) + angle(j + 1)) * 0.5, out);
+            let (p00, p01, p10, p11) = (grid[i][j], grid[i][j + 1], grid[i + 1][j], grid[i + 1][j + 1]);
+            let ns = |corners: [(usize, usize); 3]| smooth.then(|| corners.map(|(a, b)| smooth_n(a, b)));
+            for (t, k) in [
+                ([p00, p01, p10], [(i, j), (i, j + 1), (i + 1, j)]),
+                ([p01, p11, p10], [(i, j + 1), (i + 1, j + 1), (i + 1, j)]),
+            ] {
+                if (t[1] - t[0]).cross(t[2] - t[0]).len() > 1e-9 {
+                    b.tri(t, t.map(|q| (sway(q), 0.0)), c, out, ns(k));
+                }
+            }
+        }
+    }
+}
+
 /// Blades of grass over the ground, avoiding directions where `keep` is
 /// false. Each blade is two crossed triangles; `u` is the sway weight, `v` a
 /// phase. Normals point up from the planet so blades light like the ground.
@@ -812,13 +937,53 @@ impl Builder {
     }
 
     /// Fewer triangles, where details smaller than `cell` would not show
-    /// (see `cluster`).
+    /// (see `cluster`). The corners of unindexed triangles are merged by
+    /// cell straight away: flat-shaded facets share no vertices, and too
+    /// many of them would not fit an index buffer.
     pub fn clustered(self, cell: f32) -> Builder {
-        let mut b = self.indexed();
-        if !b.idx.is_empty() {
-            b.idx = cluster(&b.pos, &b.idx, cell);
+        if !self.idx.is_empty() {
+            let idx = cluster(&self.pos, &self.idx, cell);
+            return Builder { idx, ..self };
         }
-        b
+        let n = self.pos.len() / 3;
+        let mut first: std::collections::HashMap<[i32; 3], u16> = std::collections::HashMap::new();
+        let mut out = Builder::default();
+        let mut rep = Vec::with_capacity(n);
+        for v in 0..n {
+            let q = |k: usize| (self.pos[v * 3 + k] / cell).floor() as i32;
+            let key = [q(0), q(1), q(2)];
+            let id = match first.get(&key) {
+                Some(&id) => id,
+                None => {
+                    let id = out.pos.len() / 3;
+                    if id >= u16::MAX as usize {
+                        return self;
+                    }
+                    out.append_vertices(&self, v, 1);
+                    first.insert(key, id as u16);
+                    id as u16
+                }
+            };
+            rep.push(id);
+        }
+        let mut seen = std::collections::HashSet::new();
+        for t in rep.chunks(3) {
+            let (a, b, c) = (t[0], t[1], t[2]);
+            if a == b || b == c || a == c {
+                continue;
+            }
+            let k = if a < b && a < c {
+                [a, b, c]
+            } else if b < c {
+                [b, c, a]
+            } else {
+                [c, a, b]
+            };
+            if seen.insert(k) {
+                out.idx.extend_from_slice(&[a, b, c]);
+            }
+        }
+        out
     }
 
     /// A copy with every vertex colour passed through `f`.

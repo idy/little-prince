@@ -20,6 +20,17 @@ const SCARF: usize = 12;
 /// His size against the planets; every part below is drawn in this frame.
 pub const S: f32 = 0.56;
 const SEG: f32 = 0.05 * S;
+/// Walking off something higher than this, he drops rather than steps down.
+const DROP: f32 = 0.08;
+
+/// What the prince walks on: the ground and the scenery standing on it.
+pub trait Terrain {
+    /// The height, from the planet's centre, of what he would stand on at `n`.
+    fn support(&self, n: V3) -> f32;
+    /// `n` moved out of whatever he would walk into with his feet `feet`
+    /// from the centre, and the way out of the last thing he ran into.
+    fn collide(&self, n: V3, feet: f32) -> (V3, Option<V3>);
+}
 
 pub enum Ev {
     Step(V3),
@@ -174,12 +185,13 @@ impl Player {
         dt: f32,
         wish: V3,
         jump: bool,
-        surface: impl Fn(V3) -> f32,
+        terrain: &dyn Terrain,
         scripted: bool,
         wind: V3,
         time: f32,
     ) {
         let dt = dt.max(1e-4);
+        let feet = self.radius + self.alt;
         let up = self.n;
         let prev = self.vel;
         let target = wish.flatten(up) * SPEED;
@@ -199,6 +211,19 @@ impl Player {
             }
             self.moved = (axis, ang);
         }
+        if !scripted {
+            // Scenery in the way: he slides along it.
+            let (n, hit) = terrain.collide(self.n, feet);
+            self.n = n;
+            if let Some(out) = hit {
+                let out = out.flatten(n).norm();
+                let into = self.vel.dot(out);
+                if into < 0.0 {
+                    self.vel -= out * into;
+                }
+            }
+            self.vel = self.vel.flatten(n);
+        }
         let up = self.n;
         self.face = self.face.flatten(up).norm();
         let mut turn = 0.0;
@@ -216,7 +241,18 @@ impl Player {
         self.roll = approach(self.roll, (turn * sp * 0.05).clamp(-0.3, 0.3), 8.0, dt);
         self.stride = approach(self.stride, (sp / SPEED).min(1.0), 8.0, dt);
 
-        self.radius = surface(self.n);
+        let below = terrain.support(self.n);
+        if !scripted {
+            if self.grounded && feet - below > DROP {
+                // Off the edge of a rock: he falls from where he was.
+                self.grounded = false;
+                self.alt_v = 0.0;
+            }
+            if !self.grounded {
+                self.alt = feet - below;
+            }
+        }
+        self.radius = below;
         if !scripted {
             if jump && self.grounded {
                 self.alt_v = JUMP;
@@ -531,5 +567,86 @@ impl Player {
                 + self.n * ((t * 3.0 + k as f32).sin() * 0.08);
             s.billboard(p, 0.05, rgba(rgb(0xFFE9A0), self.cheer));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::solid::{self, Shape, Solid, BODY};
+
+    const R: f32 = 18.0;
+
+    /// Flat ground of radius `R` with `solids` on it.
+    struct Ground(Vec<Solid>);
+
+    impl Terrain for Ground {
+        fn support(&self, n: V3) -> f32 {
+            solid::support(&self.0, n, R)
+        }
+        fn collide(&self, n: V3, feet: f32) -> (V3, Option<V3>) {
+            solid::push_out(&self.0, n, feet, BODY)
+        }
+    }
+
+    /// A direction `d` world units from the pole towards +X, `s` towards +Z.
+    fn at(d: f32, s: f32) -> V3 {
+        V3::Y.rotate(v3(0.0, 0.0, -1.0), d / R).rotate(v3(1.0, 0.0, 0.0), s / R).norm()
+    }
+
+    /// Walks him east from `s` beside the pole for `secs`.
+    fn walk(ground: &Ground, s: f32, secs: f32) -> Player {
+        let mut p = Player::new(at(0.0, s), R);
+        let east = v3(1.0, 0.0, 0.0);
+        for k in 0..(secs * 60.0) as usize {
+            let t = k as f32 / 60.0;
+            p.update(1.0 / 60.0, east.flatten(p.n).norm(), false, ground, false, V3::ZERO, t);
+        }
+        p
+    }
+
+    fn dist(a: V3, b: V3) -> f32 {
+        (a - b).len() * R
+    }
+
+    #[test]
+    fn walking_into_a_volcano_stops_him_at_its_flank() {
+        let volcano = at(2.0, 0.0);
+        let ground = Ground(vec![Solid::new(volcano, R, 0.68, 0.65, Shape::Cone(0.22), false)]);
+        let p = walk(&ground, 0.0, 4.0);
+        let d = dist(p.n, volcano);
+        assert!(d > 0.68 - 0.1 && d < 0.75, "he stands {d} from its axis");
+        assert!(p.grounded && p.alt == 0.0);
+    }
+
+    #[test]
+    fn a_tree_a_little_to_one_side_is_slid_round() {
+        let tree = at(1.5, 0.0);
+        let ground = Ground(vec![Solid::new(tree, R, 0.12, 10.0, Shape::Column, false)]);
+        let p = walk(&ground, 0.08, 3.0);
+        assert!(dist(p.n, V3::Y) > 3.0, "he got past it to {:?}", p.n);
+        assert!(p.n.z > 0.0, "on his own side of it");
+        let p = walk(&ground, 0.0, 3.0);
+        assert!(dist(p.n, tree) >= 0.12 + BODY - 1e-3, "head on, he stops at the trunk");
+    }
+
+    #[test]
+    fn he_jumps_onto_a_rock_and_drops_off_its_far_side() {
+        let rock = at(1.4, 0.0);
+        let ground = Ground(vec![Solid::new(rock, R, 0.5, 0.3, Shape::Dome, true)]);
+        // Without jumping the rock stops him.
+        let p = walk(&ground, 0.0, 2.0);
+        assert!(dist(p.n, rock) > 0.5, "stopped beside it");
+        // A jump just before it lands him on top, and he walks on off it.
+        let mut p = Player::new(at(0.0, 0.0), R);
+        let east = v3(1.0, 0.0, 0.0);
+        let mut on_top = false;
+        for k in 0..240 {
+            let t = k as f32 / 60.0;
+            p.update(1.0 / 60.0, east.flatten(p.n).norm(), k == 18, &ground, false, V3::ZERO, t);
+            on_top |= p.grounded && p.radius > R + 0.2;
+        }
+        assert!(on_top, "he stood on the rock");
+        assert!(dist(p.n, rock) > 0.5 && p.grounded && (p.radius - R).abs() < 1e-4, "and walked off it");
     }
 }
