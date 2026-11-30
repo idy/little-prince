@@ -135,8 +135,6 @@ pub struct App {
     /// 2 high (bloom), 1 mid (paper and lens), 0 low (none).
     pub fx_level: u8,
     pub autoplay: bool,
-    pub quit_hold: f32,
-    pub quit: bool,
     cam: Cam,
     cam_fwd: V3,
     /// The camera's height angle above the hero, in radians.
@@ -259,8 +257,6 @@ impl App {
             closeup: false,
             fx_level,
             autoplay: false,
-            quit_hold: 0.0,
-            quit: false,
             cam: Cam { pos: p * 3.0, target: p, up: p.norm() },
             cam_fwd,
             cam_pitch: PITCH,
@@ -726,18 +722,11 @@ impl App {
         let top = self.menu.as_ref().map(|m| m.top());
         self.book.update(dt, top, self.fx_level > 0);
         self.stats.update(dt);
-        let combo = c.down(Button::Select) && c.down(Button::Start);
-        if combo {
-            self.quit_hold += dt;
-            self.quit |= self.quit_hold > 2.0;
-        } else {
-            self.quit_hold = 0.0;
-        }
         let (mx, my) = c.movement();
         let (lx, ly) = c.look();
         let ly = if self.settings.invert { -ly } else { ly };
         let any = ANY.iter().any(|b| c.pressed(*b)) || mx != 0.0 || my != 0.0 || lx != 0.0 || ly != 0.0;
-        let mut input = !combo;
+        let mut input = true;
         if any {
             self.idle_t = 0.0;
             if self.autoplay {

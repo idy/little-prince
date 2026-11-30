@@ -55,7 +55,6 @@ pub enum T {
     Effects,
     Autoplay,
     Warping,
-    HoldToQuit,
     FxHigh,
     FxMid,
     FxLow,
@@ -186,7 +185,7 @@ pub enum T {
     FreePlay,
 }
 
-const ALL: [T; 153] = [
+const ALL: [T; 152] = [
     T::Title,
     T::Subtitle,
     T::PressStart,
@@ -211,7 +210,6 @@ const ALL: [T; 153] = [
     T::Effects,
     T::Autoplay,
     T::Warping,
-    T::HoldToQuit,
     T::FxHigh,
     T::FxMid,
     T::FxLow,
@@ -368,7 +366,6 @@ pub fn s(t: T, l: Lang) -> &'static str {
         T::Effects => ("特效", "Effects"),
         T::Autoplay => ("自动游玩中 · 按任意键接管", "Autoplay · press any button to play"),
         T::Warping => ("候鸟带他飞向下一颗星球", "Migrating birds carry him to the next planet"),
-        T::HoldToQuit => ("继续按住以退出", "Keep holding to quit"),
         T::FxHigh => ("高", "High"),
         T::FxMid => ("中", "Mid"),
         T::FxLow => ("低", "Low"),

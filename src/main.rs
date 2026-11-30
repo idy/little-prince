@@ -54,6 +54,22 @@ mod world;
 use app::{App, Mode};
 use raylib_sys::{self as ffi, Camera2D, ConfigFlags as F, Rectangle, Vector2};
 use std::ffi::CString;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+/// Set when the game is asked to end, as Gizlet OS does with SIGTERM when
+/// the player presses FN, so it leaves its loop and saves first.
+static STOP: AtomicBool = AtomicBool::new(false);
+
+#[cfg(unix)]
+fn stop_on_sigterm() {
+    extern "C" fn stop(_: libc::c_int) {
+        STOP.store(true, Ordering::Relaxed);
+    }
+    unsafe { libc::signal(libc::SIGTERM, stop as extern "C" fn(libc::c_int) as libc::sighandler_t) };
+}
+
+#[cfg(not(unix))]
+fn stop_on_sigterm() {}
 
 /// Without a window system: raylib's DRM platform on the whole panel.
 const KMS: bool = cfg!(feature = "gizlet-os");
@@ -148,7 +164,8 @@ fn main() {
     });
     controls.replay = replay.is_some();
     let mut steps = 0u32;
-    while !unsafe { ffi::WindowShouldClose() } && !app.quit {
+    stop_on_sigterm();
+    while !unsafe { ffi::WindowShouldClose() } && !STOP.load(Ordering::Relaxed) {
         let frame = prof::start_frame();
         let fixed = capture.is_some() || replay.is_some();
         let dt = if fixed { 1.0 / 60.0 } else { unsafe { ffi::GetFrameTime() }.min(0.1) };

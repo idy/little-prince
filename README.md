@@ -78,7 +78,7 @@ Select opens the journal, a page of the storybook: the three planets as the prin
 
 Nothing in the game hurts the prince. Troubles left alone grow: sprouts left standing seed new ones, and an unswept volcano throws cinders, whose landing spots show as dark shadows first. Walking into a caterpillar or a cinder knocks him back and spills up to three of the stardust he carries, which glitters on the ground for a few seconds to be gathered again. Stardust floats over every planet, comes back a while after it is gathered, and is set free by every trouble seen to; the HUD shows how much he carries. X opens the book at the star chart: the planets drawn in colour once visited and as blue ink sketches before, joined by the birds' dotted routes. Left and right choose a planet and A turns to its chapter, with its story, its task and A to fly there; planets already visited can be flown to at any time, and the route to the next planet opens when the current planet's task is done. B turns back and X closes the book. Pages turn with a curling leaf, and cut straight over at effects level low.
 
-Left alone on the title for 12 seconds, it plays by itself (autoplay) and moves on to the next planet every 26 seconds. Hold Select + Start for two seconds to quit.
+Left alone on the title for 12 seconds, it plays by itself (autoplay) and moves on to the next planet every 26 seconds. Press FN to return to the Gizlet launcher: Gizlet OS sends the game SIGTERM, and it saves before it quits.
 
 | Variable | Effect |
 | --- | --- |
@@ -114,7 +114,7 @@ Install it from the Store in [Gizlet Launcher for Windows](https://github.com/gi
 ./scripts/package.ps1
 ```
 
-It writes `dist/io.github.lioagi.littleprince-<version>-x86_64-pc-windows-msvc-full.gzl`, which the Launcher can also import. The C runtime is linked statically (`.cargo/config.toml`), so the game needs nothing else installed.
+It writes `dist/io.github.li3g.littleprince-<version>-x86_64-pc-windows-msvc-full.gzl`, which the Launcher can also import. The C runtime is linked statically (`.cargo/config.toml`), so the game needs nothing else installed.
 
 ## Run on Gizlet OS
 
@@ -124,8 +124,8 @@ Install Python 3.11 or newer, [zig](https://ziglang.org), and the Rust `aarch64-
 
 ```sh
 GIZLET_RAYLIB_LIB=/path/to/folder/with/libraylib.so scripts/package.sh
-scp dist/io.github.lioagi.littleprince-0.3.3-aarch64-unknown-linux-gnu-lite.gzl root@DEVICE:/tmp/ep4.gzl
-ssh root@DEVICE 'gizlet install /tmp/ep4.gzl'
+scp dist/io.github.li3g.littleprince-0.3.4-aarch64-unknown-linux-gnu-lite.gzl root@DEVICE:/tmp/littleprince.gzl
+ssh root@DEVICE 'gizlet install /tmp/littleprince.gzl'
 ```
 
 Open the game from the launcher.

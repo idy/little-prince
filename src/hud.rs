@@ -151,16 +151,6 @@ pub fn draw(app: &App) {
             dialog(app, d);
         }
     }
-    if app.quit_hold > 0.15 {
-        let f = &app.fonts;
-        let k = clamp01(app.quit_hold / 2.0);
-        let label = s(T::HoldToQuit, app.lang);
-        let w = (f.measure(label, 17.0, Weight::Text) + 48.0).max(220.0);
-        rrect(320.0 - w / 2.0, 208.0, w, 60.0, 12.0, rgba(PANEL, 0.9));
-        f.text(label, 320.0, 218.0, 17.0, CREAM, Align::Center);
-        rrect(236.0, 248.0, 168.0, 7.0, 3.5, rgba(rgb(0xFFFFFF), 0.2));
-        rrect(236.0, 248.0, 168.0 * k, 7.0, 3.5, rgb(0xFF8A7A));
-    }
 }
 
 fn title(app: &App) {

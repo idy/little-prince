@@ -150,7 +150,7 @@ dependencies = [
 
 [[package]]
 name = "little-prince"
-version = "0.2.0"
+version = "0.3.4"
 dependencies = [
  "libc",
  "raylib-sys",
