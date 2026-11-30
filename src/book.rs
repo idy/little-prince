@@ -43,7 +43,11 @@ const SPREAD: (f32, f32, f32, f32) = (18.0, 20.0, 604.0, 440.0);
 const LEFT: f32 = 169.0;
 const RIGHT: f32 = 471.0;
 /// The planets on the star chart.
-const CHART: [(f32, f32); 3] = [(152.0, 236.0), (320.0, 210.0), (488.0, 236.0)];
+const CHART: [(f32, f32); 3] = [(152.0, 212.0), (320.0, 190.0), (488.0, 212.0)];
+/// The planets' sizes on the star chart, a chapter and the journal.
+const CHART_TILE: f32 = 136.0;
+const CHAPTER_TILE: f32 = 190.0;
+const JOURNAL_TILE: f32 = 52.0;
 /// Seconds the book takes to open, and a page to turn.
 const OPEN: f32 = 0.35;
 const TURN: f32 = 0.5;
@@ -150,9 +154,9 @@ fn wanted(app: &App) -> Vec<Want> {
             Slot::Journey(j) => vec![Want { planet: j.planet, colour: true, size: 170.0 }],
             _ => vec![Want { planet: 0, colour: false, size: 170.0 }],
         },
-        Some((Page::StarMap, _)) => (0..3).map(|p| Want { planet: p, colour: seen(p), size: 150.0 }).collect(),
-        Some((Page::Chapter, p)) => vec![Want { planet: p, colour: seen(p), size: 230.0 }],
-        Some((Page::Journal, _)) => (0..3).map(|p| Want { planet: p, colour: seen(p), size: 64.0 }).collect(),
+        Some((Page::StarMap, _)) => (0..3).map(|p| Want { planet: p, colour: seen(p), size: CHART_TILE }).collect(),
+        Some((Page::Chapter, p)) => vec![Want { planet: p, colour: seen(p), size: CHAPTER_TILE }],
+        Some((Page::Journal, _)) => (0..3).map(|p| Want { planet: p, colour: seen(p), size: JOURNAL_TILE }).collect(),
         _ if app.mode == Mode::Title => vec![Want { planet: 0, colour: true, size: 128.0 }],
         _ => Vec::new(),
     }
@@ -325,19 +329,21 @@ fn spaced(t: &str) -> String {
 }
 
 /// The book's name above a page's title, a rule and a line beneath.
-fn heading(f: &Fonts, l: Lang, x: f32, y: f32, title: T, sub: T, width: f32, a: f32) {
+#[allow(clippy::too_many_arguments)]
+fn heading(f: &Fonts, l: Lang, x: f32, y: f32, title: T, sub: (&str, Color), width: f32, a: f32) {
     f.text(&spaced(s(T::TitleFr, l)), x, y, 11.0, rgba(FADED, 0.8 * a), Align::Center);
     let t = s(title, l);
     let size = fit(f, t, 28.0, width, Weight::Display);
     f.draw(t, x, y + 16.0 + (28.0 - size) * 0.5, size, rgba(INK, a), Align::Center, Weight::Display);
     divider(x, y + 58.0, a);
-    f.text(s(sub, l), x, y + 66.0, 11.0, rgba(FADED, a), Align::Center);
+    let size = fit(f, sub.0, 15.0, width, Weight::Text);
+    f.text(sub.0, x, y + 66.0, size, rgba(sub.1, a), Align::Center);
 }
 
 /// Lines of `text` wrapped to `width`, centred on `x` from `y`; returns the
 /// height used.
 fn para(f: &Fonts, text: &str, x: f32, y: f32, size: f32, width: f32, col: Color) -> f32 {
-    let step = size * 1.55;
+    let step = (size * 1.45).round();
     let lines = wrap(f, text, size, width);
     for (i, line) in lines.iter().enumerate() {
         f.text(line, x, y + i as f32 * step, size, col, Align::Center);
@@ -347,14 +353,15 @@ fn para(f: &Fonts, text: &str, x: f32, y: f32, size: f32, width: f32, col: Color
 
 /// A button's label on a gold pill.
 fn pill(f: &Fonts, text: &str, x: f32, y: f32, a: f32) {
-    let w = f.measure(text, 13.0, Weight::Text) + 32.0;
-    rrect(x - w / 2.0, y, w, 26.0, 13.0, rgba(GOLD, 0.92 * a));
-    f.middle(text, x, y + 13.0, 13.0, rgba(rgb(0xFFF8E8), a), Align::Center, Weight::Text);
+    let w = f.measure(text, 18.0, Weight::Text) + 40.0;
+    rrect(x - w / 2.0, y, w, 34.0, 17.0, rgba(GOLD, a));
+    f.middle(text, x, y + 17.0, 18.0, rgba(rgb(0xFFFDF6), a), Align::Center, Weight::Text);
 }
 
 /// The help line at the foot of the spread.
 fn foot(f: &Fonts, text: &str, col: Color, a: f32) {
-    f.text(text, 320.0, 430.0, 11.0, rgba(col, a), Align::Center);
+    let size = fit(f, text, 16.0, 560.0, Weight::Text);
+    f.text(text, 320.0, 422.0, size, rgba(col, a), Align::Center);
 }
 
 /// The book, when the menu's top page is one of its pages.
@@ -471,16 +478,16 @@ fn ribbon(x: f32, y: f32, len: f32, col: Color) {
 fn journeys(app: &App, sel: usize, a: f32, tiles: &[RenderTexture2D], confirm: bool) {
     let f = &app.fonts;
     let l = app.lang;
-    heading(f, l, LEFT, 40.0, T::BookTitle, T::BookSub, 250.0, a);
+    heading(f, l, LEFT, 36.0, T::BookTitle, (s(T::BookSub, l), FADED), 262.0, a);
     for (i, slot) in app.journeys.iter().enumerate() {
-        let y = 142.0 + i as f32 * 84.0;
+        let y = 140.0 + i as f32 * 88.0;
         let chosen = i == sel;
         if chosen {
-            rrect(42.0, y - 8.0, 258.0, 72.0, 8.0, rgba(GOLD, 0.16 * a));
+            rrect(42.0, y - 10.0, 264.0, 78.0, 8.0, rgba(GOLD, 0.18 * a));
         }
-        ribbon(56.0, y - 8.0, if chosen { 50.0 } else { 36.0 }, rgba(RIBBONS[i], a));
+        ribbon(56.0, y - 10.0, if chosen { 52.0 } else { 38.0 }, rgba(RIBBONS[i], a));
         let head = format!("{} {}", s(T::Journey, l), i + 1);
-        f.text(&head, 74.0, y - 2.0, 16.0, rgba(INK, a), Align::Left);
+        f.text(&head, 74.0, y - 5.0, 20.0, rgba(INK, a), Align::Left);
         let (one, two) = match slot {
             Slot::Journey(j) => (
                 s(PLANETS[j.planet], l).to_string(),
@@ -489,38 +496,40 @@ fn journeys(app: &App, sel: usize, a: f32, tiles: &[RenderTexture2D], confirm: b
             Slot::Empty => (s(T::NewJourney, l).to_string(), String::new()),
             Slot::Unreadable => (s(T::Unreadable, l).to_string(), String::new()),
         };
-        let one = wrap(f, &one, 13.0, 214.0);
+        let one = wrap(f, &one, 17.0, 226.0);
         for (k, line) in one.iter().take(2).enumerate() {
-            f.text(line, 74.0, y + 20.0 + k as f32 * 17.0, 13.0, rgba(INK, 0.9 * a), Align::Left);
+            f.text(line, 74.0, y + 20.0 + k as f32 * 22.0, 17.0, rgba(INK, a), Align::Left);
         }
-        f.text(&two, 74.0, y + 40.0, 11.0, rgba(FADED, a), Align::Left);
+        let size = fit(f, &two, 15.0, 226.0, Weight::Text);
+        f.text(&two, 74.0, y + 45.0, size, rgba(FADED, a), Align::Left);
     }
     let rx = RIGHT;
     match &app.journeys[sel] {
         Slot::Journey(j) => {
             if let Some(t) = tiles.first() {
-                tile(*t, rx, 160.0, 170.0, a);
+                tile(*t, rx, 156.0, 170.0, a);
             }
-            f.text(s(PLANETS[j.planet], l), rx, 252.0, 16.0, rgba(INK, a), Align::Center);
+            f.text(s(PLANETS[j.planet], l), rx, 248.0, 20.0, rgba(INK, a), Align::Center);
             for (i, done) in j.done.iter().enumerate() {
                 let col = if *done { rgba(GOLD, a) } else { rgba(FADED, 0.3 * a) };
                 star(rx - 36.0 + i as f32 * 36.0, 294.0, 11.0, col);
             }
             let visited = j.visited.iter().filter(|v| **v).count();
             let line = format!("{} {}", s(T::PlayTime, l), clock(j.stats.time));
-            f.text(&line, rx, 318.0, 11.0, rgba(FADED, a), Align::Center);
+            f.text(&line, rx, 318.0, 16.0, rgba(FADED, a), Align::Center);
             let line = format!("{} {visited}/3 · {} {}", s(T::Visited, l), s(T::SunsetsSeen, l), j.stats.sunsets);
-            f.text(&line, rx, 336.0, 11.0, rgba(FADED, a), Align::Center);
+            let size = fit(f, &line, 16.0, 270.0, Weight::Text);
+            f.text(&line, rx, 342.0, size, rgba(FADED, a), Align::Center);
         }
         Slot::Empty => {
             if let Some(t) = tiles.first() {
-                tile(*t, rx, 160.0, 170.0, 0.9 * a);
+                tile(*t, rx, 156.0, 170.0, 0.9 * a);
             }
-            f.text(s(T::NewJourney, l), rx, 252.0, 16.0, rgba(INK, a), Align::Center);
-            para(f, s(T::Story1, l), rx, 282.0, 11.0, 230.0, rgba(FADED, a));
+            f.text(s(T::NewJourney, l), rx, 248.0, 20.0, rgba(INK, a), Align::Center);
+            para(f, s(T::Story1, l), rx, 284.0, 16.0, 256.0, rgba(FADED, a));
         }
         Slot::Unreadable => {
-            para(f, s(T::Unreadable, l), rx, 200.0, 13.0, 230.0, rgba(RED, a));
+            para(f, s(T::Unreadable, l), rx, 200.0, 18.0, 256.0, rgba(RED, a));
         }
     }
     let key = |b: &str, t: T| format!("{b} {}", s(t, l));
@@ -562,7 +571,7 @@ fn route(from: (f32, f32), to: (f32, f32), col: Color) {
 fn chart(app: &App, sel: usize, a: f32, tiles: &[RenderTexture2D]) {
     let f = &app.fonts;
     let l = app.lang;
-    heading(f, l, 320.0, 34.0, T::StarMap, T::ChartSub, 420.0, a);
+    heading(f, l, 320.0, 36.0, T::StarMap, (s(T::ChartSub, l), FADED), 420.0, a);
     for i in 0..2 {
         let open = app.route_open(i + 1);
         route(CHART[i], CHART[i + 1], rgba(INK, a * if open { 0.55 } else { 0.16 }));
@@ -571,69 +580,71 @@ fn chart(app: &App, sel: usize, a: f32, tiles: &[RenderTexture2D]) {
         let chosen = p == sel;
         let y = if chosen { y0 + (app.clock * 2.2).sin() * 3.0 } else { y0 };
         if p == app.cur {
-            unsafe { ffi::DrawRing(v2(x, y), 68.0, 70.0, 0.0, 360.0, 48, rgba(GOLD, 0.8 * a)) };
+            unsafe { ffi::DrawRing(v2(x, y), 62.0, 64.0, 0.0, 360.0, 48, rgba(GOLD, 0.8 * a)) };
         }
         if let Some(t) = tiles.get(p) {
-            tile(*t, x, y, 150.0, a);
+            tile(*t, x, y, CHART_TILE, a);
         }
         if chosen {
-            sparkle(x + 56.0, y - 56.0, 8.0 + 2.0 * (app.clock * 3.0).sin(), rgba(GOLD, a));
+            sparkle(x + 50.0, y - 50.0, 8.0 + 2.0 * (app.clock * 3.0).sin(), rgba(GOLD, a));
         }
         let name = s(PLANETS[p], l);
-        let size = fit(f, name, 13.0, 160.0, Weight::Text);
-        f.text(name, x, y0 + 84.0, size, rgba(if chosen { INK } else { FADED }, a), Align::Center);
+        let size = fit(f, name, 17.0, 166.0, Weight::Text);
+        f.text(name, x, y0 + 74.0, size, rgba(if chosen { INK } else { FADED }, a), Align::Center);
         let col = if chosen { GOLD } else { FADED };
-        f.text(s(status(app, p), l), x, y0 + 102.0, 11.0, rgba(col, a), Align::Center);
+        f.text(s(status(app, p), l), x, y0 + 96.0, 15.0, rgba(col, a), Align::Center);
     }
     let head = format!("{} · {}", s(CHAPTERS[sel], l), s(PLANETS[sel], l));
-    f.text(&head, 320.0, 360.0, 11.0, rgba(FADED, a), Align::Center);
-    para(f, s(STORIES[sel], l), 320.0, 378.0, 13.0, 520.0, rgba(INK, a));
+    f.text(&head, 320.0, 334.0, 15.0, rgba(FADED, a), Align::Center);
+    para(f, s(STORIES[sel], l), 320.0, 356.0, 18.0, 560.0, rgba(INK, a));
     let key = |b: &str, t: T| format!("{b} {}", s(t, l));
     let hint = [format!("←→ {}", s(T::Choose, l)), key("A", T::OpenChapter), key("B", T::CloseBook)];
     foot(f, &hint.join("    "), FADED, a);
 }
 
+/// A planet's chapter: on the left its picture and story, on the right its
+/// task, how far it has come and where the birds can go.
 fn chapter(app: &App, p: usize, a: f32, tiles: &[RenderTexture2D]) {
     let f = &app.fonts;
     let l = app.lang;
-    let (lx, ly) = (LEFT, 214.0);
+    let (lx, ly) = (LEFT, 156.0);
+    f.text(s(CHAPTERS[p], l), lx, 36.0, 16.0, rgba(FADED, a), Align::Center);
     if p == app.cur {
-        unsafe { ffi::DrawRing(v2(lx, ly), 104.0, 106.0, 0.0, 360.0, 64, rgba(GOLD, 0.8 * a)) };
+        unsafe { ffi::DrawRing(v2(lx, ly), 86.0, 88.0, 0.0, 360.0, 64, rgba(GOLD, 0.8 * a)) };
     }
     if let Some(t) = tiles.first() {
-        tile(*t, lx, ly, 230.0, a);
+        tile(*t, lx, ly, CHAPTER_TILE, a);
     }
     if p == app.cur {
-        f.text(s(T::Here, l), lx, 340.0, 11.0, rgba(GOLD, a), Align::Center);
+        f.text(s(T::Here, l), lx, 254.0, 16.0, rgba(GOLD, a), Align::Center);
     } else if !app.journey.visited[p] {
-        f.text(s(T::Unvisited, l), lx, 340.0, 11.0, rgba(FADED, a), Align::Center);
+        f.text(s(T::Unvisited, l), lx, 254.0, 16.0, rgba(FADED, a), Align::Center);
     }
+    para(f, s(STORIES[p], l), lx, 286.0, 17.0, 262.0, rgba(INK, a));
     let rx = RIGHT;
-    f.text(s(CHAPTERS[p], l), rx, 44.0, 13.0, rgba(FADED, a), Align::Center);
     let name = s(PLANETS[p], l);
-    let size = fit(f, name, 28.0, 250.0, Weight::Display);
-    f.draw(name, rx, 64.0 + (28.0 - size) * 0.5, size, rgba(INK, a), Align::Center, Weight::Display);
-    divider(rx, 108.0, a);
+    let size = fit(f, name, 28.0, 262.0, Weight::Display);
+    f.draw(name, rx, 40.0 + (28.0 - size) * 0.5, size, rgba(INK, a), Align::Center, Weight::Display);
+    divider(rx, 84.0, a);
+    f.text(s(T::Task, l), rx, 98.0, 16.0, rgba(FADED, a), Align::Center);
     let mut y = 124.0;
-    y += para(f, s(STORIES[p], l), rx, y, 13.0, 236.0, rgba(INK, a)) + 14.0;
-    f.text(s(T::Task, l), rx, y, 11.0, rgba(FADED, a), Align::Center);
-    y += 18.0;
-    y += para(f, s(TASKS[p], l), rx, y, 13.0, 236.0, rgba(INK, a)) + 4.0;
+    y += para(f, s(TASKS[p], l), rx, y, 18.0, 262.0, rgba(INK, a)) + 6.0;
     if app.journey.done[p] {
-        star(rx - f.measure(s(T::TaskDone, l), 13.0, Weight::Text) / 2.0 - 12.0, y + 8.0, 7.0, rgba(GOLD, a));
-        f.text(s(T::TaskDone, l), rx, y, 13.0, rgba(GOLD, a), Align::Center);
+        star(rx - f.measure(s(T::TaskDone, l), 18.0, Weight::Text) / 2.0 - 14.0, y + 10.0, 9.0, rgba(GOLD, a));
+        f.text(s(T::TaskDone, l), rx, y, 18.0, rgba(GOLD, a), Align::Center);
     } else if app.journey.visited[p] {
         let line = crate::hud::progress(&app.worlds[p], l);
-        let size = fit(f, &line, 13.0, 250.0, Weight::Text);
-        f.text(&line, rx, y, size, rgba(INK, 0.8 * a), Align::Center);
+        let size = fit(f, &line, 18.0, 266.0, Weight::Text);
+        f.text(&line, rx, y, size, rgba(INK, a), Align::Center);
     }
+    let y = (y + 40.0).max(326.0);
     if p == app.cur {
-        pill(f, &format!("A  {}", s(T::StayHere, l)), rx, 364.0, a);
+        pill(f, &format!("A  {}", s(T::StayHere, l)), rx, y, a);
     } else if app.route_open(p) {
-        pill(f, &format!("A  {}", s(T::FlyThere, l)), rx, 364.0, a);
+        pill(f, &format!("A  {}", s(T::FlyThere, l)), rx, y, a);
     } else {
-        f.text(s(T::Locked, l), rx, 356.0, 13.0, rgba(RED, 0.85 * a), Align::Center);
-        para(f, s(T::LockedWhy, l), rx, 376.0, 11.0, 236.0, rgba(FADED, a));
+        f.text(s(T::Locked, l), rx, y, 18.0, rgba(RED, a), Align::Center);
+        para(f, s(T::LockedWhy, l), rx, y + 28.0, 16.0, 262.0, rgba(FADED, a));
     }
     let hint = [format!("←→ {}", s(T::TurnPage, l)), format!("B {}", s(T::BackToChart, l))];
     foot(f, &hint.join("    "), FADED, a);
@@ -645,16 +656,17 @@ fn journal(app: &App, a: f32, tiles: &[RenderTexture2D]) {
     let f = &app.fonts;
     let l = app.lang;
     let j = &app.journey;
-    heading(f, l, LEFT, 40.0, T::Journal, T::JournalSub, 250.0, a);
+    let sub = if j.finished { (s(T::FreePlay, l), GOLD) } else { (s(T::JournalSub, l), FADED) };
+    heading(f, l, LEFT, 36.0, T::Journal, sub, 262.0, a);
     let notes = [T::NoteB612, T::NoteLamp, T::NoteDesert];
     for p in 0..3 {
-        let y = 140.0 + p as f32 * 90.0;
+        let y = 126.0 + p as f32 * 94.0;
         if let Some(t) = tiles.get(p) {
-            tile(*t, 76.0, y + 30.0, 64.0, a);
+            tile(*t, 66.0, y + 30.0, JOURNAL_TILE, a);
         }
         let name = s(PLANETS[p], l);
-        let size = fit(f, name, 13.0, 180.0, Weight::Text);
-        f.text(name, 116.0, y, size, rgba(INK, a), Align::Left);
+        let size = fit(f, name, 17.0, 206.0, Weight::Text);
+        f.text(name, 100.0, y, size, rgba(INK, a), Align::Left);
         let (note, col) = if j.done[p] {
             (notes[p], INK)
         } else if j.visited[p] {
@@ -662,24 +674,21 @@ fn journal(app: &App, a: f32, tiles: &[RenderTexture2D]) {
         } else {
             (T::Unvisited, FADED)
         };
-        for (k, line) in wrap(f, s(note, l), 11.0, 180.0).iter().take(3).enumerate() {
-            f.text(line, 116.0, y + 20.0 + k as f32 * 15.0, 11.0, rgba(col, a), Align::Left);
+        for (k, line) in wrap(f, s(note, l), 15.0, 206.0).iter().enumerate() {
+            f.text(line, 100.0, y + 25.0 + k as f32 * 19.0, 15.0, rgba(col, a), Align::Left);
         }
     }
-    if j.finished {
-        f.text(s(T::FreePlay, l), LEFT, 408.0, 11.0, rgba(GOLD, a), Align::Center);
-    }
     let title = format!("{} {}/{}", s(T::Achievements, l), j.achievements.count_ones(), achieve::ALL.len());
-    f.text(&title, RIGHT, 44.0, 20.0, rgba(INK, a), Align::Center);
-    divider(RIGHT, 78.0, a);
+    f.text(&title, RIGHT, 40.0, 22.0, rgba(INK, a), Align::Center);
+    divider(RIGHT, 76.0, a);
     for (i, ach) in achieve::ALL.iter().enumerate() {
-        let y = 92.0 + i as f32 * 26.0;
+        let y = 90.0 + i as f32 * 27.0;
         let earned = j.achievements & 1 << i != 0;
-        let star_col = if earned { rgba(GOLD, a) } else { rgba(FADED, 0.3 * a) };
-        star(346.0, y + 8.0, 7.0, star_col);
-        let (text, size, col) = if earned { (s(ach.name, l), 13.0, INK) } else { (s(ach.hint, l), 11.0, FADED) };
+        let star_col = if earned { rgba(GOLD, a) } else { rgba(FADED, 0.35 * a) };
+        star(346.0, y + 9.0, 8.0, star_col);
+        let (text, size, col) = if earned { (s(ach.name, l), 17.0, INK) } else { (s(ach.hint, l), 15.0, FADED) };
         let size = fit(f, text, size, 250.0, Weight::Text);
-        f.text(text, 360.0, y + (13.0 - size) * 0.5, size, rgba(col, a), Align::Left);
+        f.text(text, 360.0, y + (17.0 - size) * 0.5, size, rgba(col, a), Align::Left);
     }
     foot(f, &format!("B {}", s(T::GoBack, l)), FADED, a);
 }
@@ -691,7 +700,7 @@ pub fn cover(app: &App, a: f32) {
     let t = app.clock;
     let ang = (t * 0.4).sin() * 0.38;
     let sx = ang.cos();
-    let (cx, cy) = (320.0, 186.0 + (t * 1.1).sin() * 4.0);
+    let (cx, cy) = (320.0, 164.0 + (t * 1.1).sin() * 4.0);
     let (w, h) = (232.0, 290.0);
     unsafe {
         ffi::DrawCircleGradient(v2(cx, cy), 210.0, rgba(rgb(0x8FA6FF), 0.16 * a), rgba(rgb(0x8FA6FF), 0.0));
@@ -728,7 +737,7 @@ pub fn cover(app: &App, a: f32) {
     let title = if l == Lang::Zh { spaced(title) } else { title.to_string() };
     f.draw(&title, mid, y0 + 46.0, size, rgba(LIGHT_GOLD, a), Align::Center, Weight::Display);
     let other = s(T::Title, if l == Lang::Zh { Lang::En } else { Lang::Zh });
-    f.text(other, mid, y0 + 98.0, 13.0, rgba(LIGHT_GOLD, 0.75 * a), Align::Center);
+    f.text(other, mid, y0 + 96.0, 16.0, rgba(LIGHT_GOLD, 0.85 * a), Align::Center);
     RES.with(|r| {
         if let Some(t) = r.borrow().as_ref().and_then(|r| r.tiles.first()) {
             unsafe { ffi::DrawRing(v2(mid, 52.0), 62.0, 63.5, 0.0, 360.0, 48, rgba(LIGHT_GOLD, 0.7 * a)) };

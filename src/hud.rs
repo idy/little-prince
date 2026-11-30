@@ -93,15 +93,15 @@ pub fn prepare(app: &App, k: f32) {
     });
 }
 
-fn blit_cache() {
+fn blit_cache(panel: bool) {
     CACHE.with(|c| {
         if let Some(c) = c.borrow().as_ref() {
             let t = c.rt.texture;
             // Only the parts that hold something, not the whole screen: blending
             // a full-screen quad costs the handheld's GPU several milliseconds.
             let k = t.width as f32 / 640.0;
-            let mut parts = vec![(0.0f32, 426.0f32, 640.0f32, 54.0f32)];
-            if c.key.1 {
+            let mut parts = vec![(0.0f32, 424.0f32, 640.0f32, 56.0f32)];
+            if c.key.1 && panel {
                 parts.push((4.0, 4.0, 230.0, 108.0));
             }
             unsafe {
@@ -136,7 +136,8 @@ pub fn draw(app: &App) {
     crate::prof::mark("hud-live");
     // The ending hides the prompt bar and the panel too.
     if !crate::prof::skip("hudcache") && !covered && app.ending.is_none() {
-        blit_cache();
+        // A menu panel hides the performance panel rather than half covering it.
+        blit_cache(app.menu.is_none());
     }
     if let Some(m) = &app.menu {
         if book::is_book(m.top().0) {
@@ -153,10 +154,12 @@ pub fn draw(app: &App) {
     if app.quit_hold > 0.15 {
         let f = &app.fonts;
         let k = clamp01(app.quit_hold / 2.0);
-        rrect(220.0, 214.0, 200.0, 52.0, 10.0, rgba(PANEL, 0.85));
-        f.text(s(T::HoldToQuit, app.lang), 320.0, 224.0, 13.0, CREAM, Align::Center);
-        rrect(236.0, 248.0, 168.0, 6.0, 3.0, rgba(rgb(0xFFFFFF), 0.2));
-        rrect(236.0, 248.0, 168.0 * k, 6.0, 3.0, rgb(0xFF8A7A));
+        let label = s(T::HoldToQuit, app.lang);
+        let w = (f.measure(label, 17.0, Weight::Text) + 48.0).max(220.0);
+        rrect(320.0 - w / 2.0, 208.0, w, 60.0, 12.0, rgba(PANEL, 0.9));
+        f.text(label, 320.0, 218.0, 17.0, CREAM, Align::Center);
+        rrect(236.0, 248.0, 168.0, 7.0, 3.5, rgba(rgb(0xFFFFFF), 0.2));
+        rrect(236.0, 248.0, 168.0 * k, 7.0, 3.5, rgb(0xFF8A7A));
     }
 }
 
@@ -169,27 +172,39 @@ fn title(app: &App) {
     if t > 1.0 {
         let pulse = 0.6 + 0.4 * (app.t * 3.2).sin();
         let label = s(T::PressStart, l);
-        let w = f.measure(label, 16.0, Weight::Text) + 36.0;
-        rrect(320.0 - w / 2.0, 346.0, w, 28.0, 14.0, rgba(PANEL, 0.35 * pulse + 0.2));
-        f.middle(label, 320.0, 360.0, 16.0, rgba(CREAM, pulse), Align::Center, Weight::Text);
+        let w = f.measure(label, 20.0, Weight::Text) + 44.0;
+        rrect(320.0 - w / 2.0, 318.0, w, 34.0, 17.0, rgba(PANEL, 0.35 * pulse + 0.3));
+        f.middle(label, 320.0, 335.0, 20.0, rgba(CREAM, 0.3 * pulse + 0.7), Align::Center, Weight::Text);
     }
 
     // Where this comes from stays on the title screen.
     let a = smooth((t - 0.5) / 0.8);
-    rrect(24.0, 382.0, 592.0, 88.0, 12.0, rgba(PANEL, 0.55 * a));
-    f.shadowed(s(T::Credit, l), 320.0, 388.0, 13.0, rgba(CREAM, a), Align::Center, Weight::Text);
-    f.shadowed(s(T::CreditUrl, l), 320.0, 406.0, 13.0, rgba(LINK, a), Align::Center, Weight::Text);
-    f.shadowed(s(T::Book, l), 320.0, 427.0, 11.0, rgba(SOFT, a * 0.9), Align::Center, Weight::Text);
-    f.shadowed(s(T::TestNote, l), 320.0, 445.0, 11.0, rgba(SOFT, a * 0.75), Align::Center, Weight::Text);
-    f.shadowed(
-        &format!("Start · {}", s(T::Settings, l)),
-        632.0,
-        10.0,
-        11.0,
-        rgba(SOFT, 0.7),
-        Align::Right,
-        Weight::Text,
-    );
+    let note = wrap(f, s(T::TestNote, l), 15.0, 592.0);
+    let h = 80.0 + note.len() as f32 * 19.0;
+    let top = 476.0 - h;
+    rrect(12.0, top, 616.0, h, 12.0, rgba(PANEL, 0.72 * a));
+    f.shadowed(s(T::Credit, l), 320.0, top + 8.0, 16.0, rgba(CREAM, a), Align::Center, Weight::Text);
+    f.shadowed(s(T::CreditUrl, l), 320.0, top + 29.0, 16.0, rgba(LINK, a), Align::Center, Weight::Text);
+    f.shadowed(s(T::Book, l), 320.0, top + 51.0, 15.0, rgba(SOFT, a), Align::Center, Weight::Text);
+    for (i, line) in note.iter().enumerate() {
+        let y = top + 71.0 + i as f32 * 19.0;
+        f.shadowed(line, 320.0, y, 15.0, rgba(SOFT, a * 0.9), Align::Center, Weight::Text);
+    }
+    let label = format!("Start · {}", s(T::Settings, l));
+    let w = f.measure(&label, 15.0, Weight::Text) + 26.0;
+    rrect(632.0 - w, 8.0, w, 28.0, 14.0, rgba(PANEL, 0.55));
+    f.middle(&label, 619.0, 22.0, 15.0, rgba(CREAM, 0.9), Align::Right, Weight::Text);
+}
+
+/// Lines of text over the scene on a soft dark pill, centred from `y`, for
+/// words that have to stay readable over a bright sky.
+fn backed(f: &Fonts, lines: &[String], y: f32, size: f32, step: f32, color: Color) {
+    let w = lines.iter().map(|t| f.measure(t, size, Weight::Text)).fold(0.0, f32::max) + 32.0;
+    let h = lines.len() as f32 * step + 12.0 - (step - size);
+    rrect(320.0 - w / 2.0, y - 6.0, w, h, (h / 2.0).min(14.0), rgba(PANEL, 0.5 * color.a as f32 / 255.0));
+    for (i, line) in lines.iter().enumerate() {
+        f.shadowed(line, 320.0, y + i as f32 * step, size, color, Align::Center, Weight::Text);
+    }
 }
 
 fn play(app: &App) {
@@ -210,64 +225,86 @@ fn play(app: &App) {
         let y = 116.0 + (1.0 - k) * -24.0;
         f.shadowed(s(name, l), 320.0, y, 28.0, rgba(CREAM, a), Align::Center, Weight::Display);
         let ha = smooth((bt - 0.4) / 0.5) * out;
-        f.shadowed(s(hint, l), 320.0, y + 38.0, 13.0, rgba(SOFT, ha), Align::Center, Weight::Text);
+        if ha > 0.01 {
+            backed(f, &wrap(f, s(hint, l), 18.0, 500.0), y + 46.0, 18.0, 26.0, rgba(CREAM, ha));
+        }
     }
 
-    // The score, popping when it grows.
-    let text = progress(w, l);
-    let pop = w.pop * w.pop;
-    let base = if w.needs.iter().filter(|n| **n > 0).count() > 1 { 13.0 } else { 16.0 };
-    let size = base * (1.0 + 0.3 * pop);
-    let tw = f.measure(&text, size, Weight::Text);
-    let pw = tw + 34.0;
-    let h = 26.0 * (1.0 + 0.2 * pop);
-    rrect(632.0 - pw, 10.0, pw, h, h / 2.0, rgba(PANEL, 0.55));
-    unsafe {
-        ffi::DrawPoly(Vector2 { x: 632.0 - pw + 14.0, y: 10.0 + h / 2.0 }, 5, 6.0 + pop * 3.0, app.t * 40.0, GOLD);
+    // A menu panel hides the score, which it would otherwise half cover.
+    if app.menu.is_none() {
+        score(app, w);
     }
-    f.middle(&text, 632.0 - 10.0, 10.0 + h / 2.0, size, CREAM, Align::Right, Weight::Text);
 
     if app.mode == Mode::Play && !app.autoplay && app.dialog.is_none() && app.menu.is_none() && app.near_speaker() {
         let label = format!("A  {}", s(T::Talk, l));
-        let w = f.measure(&label, 14.0, Weight::Text) + 28.0;
-        rrect(320.0 - w / 2.0, 392.0, w, 26.0, 13.0, rgba(PANEL, 0.6));
-        f.middle(&label, 320.0, 405.0, 14.0, CREAM, Align::Center, Weight::Text);
+        let w = f.measure(&label, 20.0, Weight::Text) + 40.0;
+        rrect(320.0 - w / 2.0, 384.0, w, 36.0, 18.0, rgba(PANEL, 0.75));
+        f.middle(&label, 320.0, 402.0, 20.0, CREAM, Align::Center, Weight::Text);
     }
     if app.autoplay {
         let a = 0.55 + 0.45 * (app.t * 2.5).sin();
-        f.shadowed(s(T::Autoplay, l), 632.0, 44.0, 11.0, rgba(CREAM, a), Align::Right, Weight::Text);
-    } else if app.slot.is_some() && app.mode != Mode::Title {
+        let text = s(T::Autoplay, l);
+        let pw = f.measure(text, 15.0, Weight::Text) + 26.0;
+        rrect(632.0 - pw, 48.0, pw, 28.0, 14.0, rgba(PANEL, 0.6));
+        f.middle(text, 619.0, 62.0, 15.0, rgba(CREAM, 0.35 * a + 0.65), Align::Right, Weight::Text);
+    } else if app.slot.is_some() && app.mode != Mode::Title && app.menu.is_none() {
         // The stardust carried, under the task.
         let text = format!("{} {}", s(T::Stardust, l), app.journey.stardust);
-        let pw = f.measure(&text, 13.0, Weight::Text) + 32.0;
-        rrect(632.0 - pw, 42.0, pw, 22.0, 11.0, rgba(PANEL, 0.55));
-        let at = Vector2 { x: 632.0 - pw + 13.0, y: 53.0 };
+        let pw = f.measure(&text, 17.0, Weight::Text) + 40.0;
+        rrect(632.0 - pw, 48.0, pw, 30.0, 15.0, rgba(PANEL, 0.72));
+        let at = Vector2 { x: 632.0 - pw + 16.0, y: 63.0 };
         unsafe {
-            ffi::DrawCircleGradient(at, 8.0, rgba(rgb(0xFFD36E), 0.6), rgba(rgb(0xFFD36E), 0.0));
-            ffi::DrawPoly(at, 4, 4.0, app.t * 50.0, rgb(0xFFF4C8));
+            ffi::DrawCircleGradient(at, 9.0, rgba(rgb(0xFFD36E), 0.6), rgba(rgb(0xFFD36E), 0.0));
+            ffi::DrawPoly(at, 4, 4.5, app.t * 50.0, rgb(0xFFF4C8));
         }
-        f.middle(&text, 622.0, 53.0, 13.0, CREAM, Align::Right, Weight::Text);
+        f.middle(&text, 619.0, 63.0, 17.0, CREAM, Align::Right, Weight::Text);
     }
-    if app.journey.finished && app.free_t < 7.0 {
-        let a = smooth(app.free_t / 0.6) * (1.0 - smooth((app.free_t - 6.0) / 1.0));
-        f.shadowed(s(T::FreePlay, l), 320.0, 150.0, 16.0, rgba(GOLD, a), Align::Center, Weight::Text);
-    }
+    // Notices stack under the planet's name and task while they show, and
+    // above them otherwise.
+    let banner = app.mode == Mode::Play && app.planet_t < 5.5;
+    let mut y = if banner { 232.0 } else { 104.0 };
     if let Some(&i) = app.toasts.first() {
         let t = app.toast_t;
         let a = smooth(t / 0.3) * (1.0 - smooth((t - 3.0) / 0.5));
         let text = format!("{} · {}", s(T::AchievementGot, l), s(achieve::ALL[i].name, l));
-        let w = f.measure(&text, 13.0, Weight::Text) + 48.0;
-        let y = 72.0 - (1.0 - a) * 10.0;
-        rrect(320.0 - w / 2.0, y, w, 28.0, 14.0, rgba(PANEL, 0.8 * a));
+        let w = f.measure(&text, 17.0, Weight::Text) + 58.0;
+        let ty = y - (1.0 - a) * 10.0;
+        rrect(320.0 - w / 2.0, ty, w, 36.0, 18.0, rgba(PANEL, 0.85 * a));
         unsafe {
-            ffi::DrawPoly(Vector2 { x: 320.0 - w / 2.0 + 18.0, y: y + 14.0 }, 5, 7.0, app.t * 60.0, rgba(GOLD, a));
+            ffi::DrawPoly(Vector2 { x: 320.0 - w / 2.0 + 21.0, y: ty + 18.0 }, 5, 8.5, app.t * 60.0, rgba(GOLD, a));
         }
-        f.middle(&text, 328.0, y + 14.0, 13.0, rgba(CREAM, a), Align::Center, Weight::Text);
+        f.middle(&text, 330.0, ty + 18.0, 17.0, rgba(CREAM, a), Align::Center, Weight::Text);
+        y += 46.0;
+    }
+    if app.journey.finished && app.free_t < 7.0 {
+        let a = smooth(app.free_t / 0.6) * (1.0 - smooth((app.free_t - 6.0) / 1.0));
+        let y = if banner { y + 6.0 } else { y.max(150.0) };
+        backed(f, &[s(T::FreePlay, l).to_string()], y, 20.0, 26.0, rgba(GOLD, a));
     }
     if app.mode == Mode::Fly {
         let a = smooth(app.mode_t / 0.5) * (1.0 - smooth((app.mode_t - 3.2) / 0.6));
-        f.shadowed(s(T::Warping, l), 320.0, 404.0, 16.0, rgba(CREAM, a), Align::Center, Weight::Text);
+        if a > 0.01 {
+            backed(f, &wrap(f, s(T::Warping, l), 20.0, 540.0), 392.0, 20.0, 27.0, rgba(CREAM, a));
+        }
     }
+}
+
+/// The planet's task in a pill at the top right, popping when it grows.
+fn score(app: &App, w: &World) {
+    let f = &app.fonts;
+    let l = app.lang;
+    let text = progress(w, l);
+    let pop = w.pop * w.pop;
+    let base = if w.needs.iter().filter(|n| **n > 0).count() > 1 { 17.0 } else { 20.0 };
+    let size = base * (1.0 + 0.3 * pop);
+    let tw = f.measure(&text, size, Weight::Text);
+    let pw = tw + 40.0;
+    let h = 34.0 * (1.0 + 0.2 * pop);
+    rrect(632.0 - pw, 8.0, pw, h, h / 2.0, rgba(PANEL, 0.72));
+    unsafe {
+        ffi::DrawPoly(Vector2 { x: 632.0 - pw + 16.0, y: 8.0 + h / 2.0 }, 5, 8.0 + pop * 3.0, app.t * 40.0, GOLD);
+    }
+    f.middle(&text, 632.0 - 13.0, 8.0 + h / 2.0, size, CREAM, Align::Right, Weight::Text);
 }
 
 /// The ending over the scene: dark bars at the top and bottom, and the
@@ -280,6 +317,9 @@ fn ending(app: &App) {
     let k = smooth(e / 2.0) * (1.0 - smooth((e - end + 2.0) / 2.0));
     let bar = (56.0 * k) as i32;
     unsafe {
+        // A soft shade over the scene under the closing lines.
+        let shade = rgba(rgb(0x05060F), 0.6 * k);
+        ffi::DrawRectangleGradientV(0, 330, 640, 150 - bar, rgba(shade, 0.0), shade);
         ffi::DrawRectangle(0, 0, 640, bar, rgba(rgb(0x05060F), 0.92));
         ffi::DrawRectangle(0, 480 - bar, 640, bar, rgba(rgb(0x05060F), 0.92));
     }
@@ -289,8 +329,10 @@ fn ending(app: &App) {
         let out = if i + 1 == lines.len() { end - 3.0 } else { start + 3.6 };
         let a = smooth((e - start) / 0.8) * (1.0 - smooth((e - out) / 0.8));
         if a > 0.01 {
-            for (k, line) in wrap(f, s(*t, l), 16.0, 520.0).iter().enumerate() {
-                f.shadowed(line, 320.0, 372.0 + k as f32 * 24.0, 16.0, rgba(CREAM, a), Align::Center, Weight::Text);
+            let lines = wrap(f, s(*t, l), 20.0, 560.0);
+            let top = 414.0 - lines.len() as f32 * 30.0;
+            for (k, line) in lines.iter().enumerate() {
+                f.shadowed(line, 320.0, top + k as f32 * 30.0, 20.0, rgba(CREAM, a), Align::Center, Weight::Text);
             }
         }
     }
@@ -311,23 +353,30 @@ fn bar(app: &App) {
         ("Select", s(T::Journal, l)),
         ("Start", s(T::Menu, l)),
     ];
-    let size = 11.0;
+    let wide = |size: f32| {
+        items
+            .iter()
+            .map(|(b, a)| f.measure(b, size, Weight::Text) + 12.0 + 5.0 + f.measure(a, size, Weight::Text))
+            .sum::<f32>()
+            + 12.0 * (items.len() as f32 - 1.0)
+    };
+    let size = (16.0 * 604.0 / wide(16.0)).min(16.0);
     let widths: Vec<(f32, f32)> = items
         .iter()
-        .map(|(b, a)| (f.measure(b, size, Weight::Text) + 10.0, f.measure(a, size, Weight::Text)))
+        .map(|(b, a)| (f.measure(b, size, Weight::Text) + 12.0, f.measure(a, size, Weight::Text)))
         .collect();
-    let total: f32 = widths.iter().map(|(b, a)| b + 4.0 + a).sum::<f32>() + 12.0 * (items.len() as f32 - 1.0);
+    let total: f32 = widths.iter().map(|(b, a)| b + 5.0 + a).sum::<f32>() + 12.0 * (items.len() as f32 - 1.0);
     let mut x = 320.0 - total / 2.0;
-    let y = 456.0;
-    rrect(x - 10.0, y - 4.0, total + 20.0, 22.0, 11.0, rgba(PANEL, 0.45));
+    let y = 462.0;
+    rrect(x - 10.0, y - 15.0, total + 20.0, 30.0, 15.0, rgba(PANEL, 0.7));
     for ((b, a), (bw, aw)) in items.iter().zip(&widths) {
-        rrect(x, y - 1.0, *bw, 16.0, 8.0, rgba(CREAM, 0.88));
-        f.middle(b, x + bw / 2.0, y + 7.0, size, PANEL, Align::Center, Weight::Text);
-        x += bw + 4.0;
-        f.middle(a, x, y + 7.0, size, CREAM, Align::Left, Weight::Text);
+        rrect(x, y - 11.0, *bw, 22.0, 11.0, rgba(CREAM, 0.92));
+        f.middle(b, x + bw / 2.0, y, size, PANEL, Align::Center, Weight::Text);
+        x += bw + 5.0;
+        f.middle(a, x, y, size, CREAM, Align::Left, Weight::Text);
         x += aw + 12.0;
     }
-    f.shadowed(s(T::CreditShort, l), 632.0, 434.0, 11.0, rgba(SOFT, 0.75), Align::Right, Weight::Text);
+    f.shadowed(s(T::CreditShort, l), 632.0, 426.0, 15.0, rgba(SOFT, 0.85), Align::Right, Weight::Text);
 }
 
 /// The planet's task as its parts and how far each has come.
@@ -396,7 +445,7 @@ fn menu(app: &App, m: &Menu) {
                     (s(t, l).to_string(), String::new())
                 })
                 .collect();
-            (T::Paused, 32.0, rows, [key("A", T::Choose), key("B", T::Resume)].join("   "))
+            (T::Paused, 44.0, rows, [key("A", T::Choose), key("B", T::Resume)].join("    "))
         }
         Page::Settings => {
             let on = |b: bool| s(if b { T::On } else { T::Off }, l).to_string();
@@ -415,47 +464,67 @@ fn menu(app: &App, m: &Menu) {
                     (s(t, l).to_string(), format!("<  {v}  >"))
                 })
                 .collect();
-            (T::Settings, 32.0, rows, [format!("←→ {}", s(T::Change, l)), key("B", T::GoBack)].join("   "))
+            (T::Settings, 40.0, rows, [format!("←→ {}", s(T::Change, l)), key("B", T::GoBack)].join("    "))
         }
-        Page::Statistics => (T::Statistics, 26.0, statistics(app), key("B", T::GoBack)),
+        Page::Statistics => (T::Statistics, 31.0, statistics(app), key("B", T::GoBack)),
     };
-    let w = 360.0;
-    let h = 52.0 + rows.len() as f32 * row_h + 40.0;
+    let w = 440.0;
+    let h = 60.0 + rows.len() as f32 * row_h + 50.0;
     let (x, y) = (320.0 - w / 2.0, (240.0 - h / 2.0).max(8.0));
-    unsafe { ffi::DrawRectangle(0, 0, 640, 480, rgba(PANEL, 0.35)) };
-    rrect(x, y, w, h, 14.0, rgba(PANEL, 0.9));
-    f.text(s(title, l), 320.0, y + 14.0, 20.0, CREAM, Align::Center);
+    unsafe { ffi::DrawRectangle(0, 0, 640, 480, rgba(PANEL, 0.45)) };
+    rrect(x, y, w, h, 14.0, rgba(PANEL, 0.94));
+    f.text(s(title, l), 320.0, y + 16.0, 22.0, CREAM, Align::Center);
     let selectable = page != Page::Statistics;
     for (i, (a, b)) in rows.iter().enumerate() {
-        let ry = y + 52.0 + i as f32 * row_h;
+        let ry = y + 60.0 + i as f32 * row_h;
         let cy = ry - 2.0 + (row_h - 4.0) / 2.0;
         let chosen = selectable && i == sel;
         if chosen {
-            rrect(x + 12.0, ry - 2.0, w - 24.0, row_h - 4.0, 8.0, rgba(GOLD, 0.22));
+            rrect(x + 12.0, ry - 2.0, w - 24.0, row_h - 4.0, 8.0, rgba(GOLD, 0.28));
         }
         let col = if chosen { rgb(0xFFFFFF) } else { CREAM };
         match page {
             Page::Pause => {
-                f.middle(a, 320.0, cy, 14.0, col, Align::Center, Weight::Text);
+                f.middle(a, 320.0, cy, 20.0, col, Align::Center, Weight::Text);
             }
             _ => {
-                f.middle(a, x + 26.0, cy, 13.0, col, Align::Left, Weight::Text);
-                f.middle(b, x + w - 26.0, cy, 13.0, if chosen { GOLD } else { SOFT }, Align::Right, Weight::Text);
+                let size = if page == Page::Statistics { 17.0 } else { 18.0 };
+                f.middle(a, x + 28.0, cy, size, col, Align::Left, Weight::Text);
+                f.middle(b, x + w - 28.0, cy, size, if chosen { GOLD } else { SOFT }, Align::Right, Weight::Text);
             }
         }
     }
     let (hint, col) = if app.store.failed { (s(T::SaveFailed, l).to_string(), rgb(0xFF8A7A)) } else { (hint, SOFT) };
-    f.text(&hint, 320.0, y + h - 28.0, 11.0, col, Align::Center);
+    f.text(&hint, 320.0, y + h - 34.0, 16.0, col, Align::Center);
 }
 
+/// Punctuation a line may not begin with, and punctuation it may not end
+/// with: each stays with the character beside it.
+const NO_START: &str = "，。、；：！？）》」』”’…·";
+const NO_END: &str = "（《「『“‘";
+
 /// Breaks `text` into lines no wider than `width`: at spaces, or between
-/// any two Chinese characters.
+/// any two Chinese characters, keeping punctuation off the start of a line.
 pub(crate) fn wrap(f: &Fonts, text: &str, size: f32, width: f32) -> Vec<String> {
+    wrap_by(text, width, |t| f.measure(t, size, Weight::Text))
+}
+
+fn wrap_by(text: &str, width: f32, measure: impl Fn(&str) -> f32) -> Vec<String> {
+    let mut pieces: Vec<String> = Vec::new();
+    let mut glue = false;
+    for piece in text.split_inclusive(|c: char| c == ' ' || !c.is_ascii()) {
+        let first = piece.chars().next().unwrap_or(' ');
+        match pieces.last_mut() {
+            Some(last) if glue || NO_START.contains(first) => last.push_str(piece),
+            _ => pieces.push(piece.to_string()),
+        }
+        glue = piece.chars().last().is_some_and(|c| NO_END.contains(c));
+    }
     let mut lines = Vec::new();
     let mut cur = String::new();
-    for piece in text.split_inclusive(|c: char| c == ' ' || !c.is_ascii()) {
+    for piece in &pieces {
         let next = format!("{cur}{piece}");
-        if !cur.is_empty() && f.measure(next.trim_end(), size, Weight::Text) > width {
+        if !cur.is_empty() && measure(next.trim_end()) > width {
             lines.push(cur.trim_end().to_string());
             cur = piece.trim_start().to_string();
         } else {
@@ -474,18 +543,22 @@ fn dialog(app: &App, d: &Dialog) {
     let f = &app.fonts;
     let l = app.lang;
     let Some(t) = d.lines.get(d.line) else { return };
-    let (x, y, w, h) = (40.0, 316.0, 560.0, 104.0);
-    rrect(x, y, w, h, 14.0, rgba(PANEL, 0.88));
-    f.text(s(d.speaker, l), x + 20.0, y + 12.0, 14.0, GOLD, Align::Left);
+    let (x, w) = (28.0, 584.0);
+    let lines = wrap(f, s(*t, l), 22.0, w - 48.0);
+    let h = 80.0 + lines.len() as f32 * 32.0;
+    let y = 420.0 - h;
+    rrect(x, y, w, h, 14.0, rgba(PANEL, 0.92));
+    f.text(s(d.speaker, l), x + 24.0, y + 13.0, 18.0, GOLD, Align::Left);
     let mut left = d.shown as usize;
-    for (i, line) in wrap(f, s(*t, l), 15.0, w - 40.0).iter().enumerate() {
+    for (i, line) in lines.iter().enumerate() {
         let part: String = line.chars().take(left).collect();
         left = left.saturating_sub(line.chars().count());
-        f.text(&part, x + 20.0, y + 36.0 + i as f32 * 20.0, 15.0, CREAM, Align::Left);
+        f.text(&part, x + 24.0, y + 42.0 + i as f32 * 32.0, 22.0, CREAM, Align::Left);
     }
     if d.whole(l) {
         let pulse = 0.55 + 0.45 * (app.clock * 4.0).sin();
-        f.text(&format!("A {}", s(T::Next, l)), x + w - 20.0, y + h - 22.0, 11.0, rgba(SOFT, pulse), Align::Right);
+        let next = format!("A  {}", s(T::Next, l));
+        f.text(&next, x + w - 24.0, y + h - 28.0, 16.0, rgba(SOFT, 0.4 * pulse + 0.6), Align::Right);
     }
 }
 
@@ -551,4 +624,40 @@ fn stats(app: &App) {
     let backend = if cfg!(feature = "gizlet-os") { format!("{backend} · DRM") } else { backend.to_string() };
     let fx = [T::FxLow, T::FxMid, T::FxHigh][app.fx_level as usize];
     line(3.0, &format!("{backend} · 640×480 · {} {}", s(T::Effects, l), s(fx, l)));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every character as wide as the next, so lines break by count.
+    fn by_chars(text: &str, width: usize) -> Vec<String> {
+        wrap_by(text, width as f32, |t| t.chars().count() as f32)
+    }
+
+    #[test]
+    fn keeps_punctuation_off_the_start_of_a_line() {
+        let lines = by_chars("跳到毛毛虫身上让它变成蝴蝶，再去看看玫瑰", 13);
+        assert_eq!(lines, ["跳到毛毛虫身上让它变成蝴", "蝶，再去看看玫瑰"]);
+        for text in ["早上好……晚上好。这里转得太快", "原著：安托万·德·圣-埃克苏佩里《小王子》（1943）"]
+        {
+            for width in 2..text.chars().count() {
+                for line in by_chars(text, width).iter().skip(1) {
+                    let first = line.chars().next().unwrap();
+                    assert!(!NO_START.contains(first), "{line:?} at {width}");
+                }
+                for line in by_chars(text, width) {
+                    let last = line.chars().last().unwrap();
+                    assert!(!NO_END.contains(last), "{line:?} at {width}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn breaks_english_at_spaces() {
+        let lines = by_chars("Watch three sunsets with the lamplighter", 16);
+        assert_eq!(lines, ["Watch three", "sunsets with the", "lamplighter"]);
+        assert_eq!(by_chars("", 10), Vec::<String>::new());
+    }
 }

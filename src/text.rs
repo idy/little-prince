@@ -17,6 +17,11 @@ static DROID: &[u8] = include_bytes!("../assets/fonts/DroidSansFallbackFull.ttf"
 
 const CJK_START: i32 = 0x2E80;
 const PADDING: i32 = 4;
+/// Droid's ideographs are rasterized this much larger than the Latin face's
+/// pixel height, so that Chinese stands as large as the Latin text beside it:
+/// Droid's em is 1.08 times smaller for the same height, and its strokes are
+/// lighter than Inter SemiBold's.
+const CJK_SCALE: f32 = 1.12;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Lang {
@@ -472,7 +477,7 @@ pub fn s(t: T, l: Lang) -> &'static str {
         T::AchAviator => ("飞行员的零件", "The aviator's parts"),
         T::AchAviatorHint => ("找回全部四个飞机零件", "Find all four aeroplane parts"),
         T::AchHome => ("回家", "Home"),
-        T::AchHomeHint => ("回到 B612，和玫瑰一起看日落", "Come home to watch a sunset with the rose"),
+        T::AchHomeHint => ("回到 B612，和玫瑰一起看日落", "Watch a sunset with the rose at home"),
         T::AchSunsets => ("四十四次日落", "Forty-four sunsets"),
         T::AchSunsetsHint => ("一共看过 44 次日落", "Watch 44 sunsets"),
         T::AchStardust => ("满手星尘", "Pockets of stardust"),
@@ -575,8 +580,9 @@ fn glyphs(font: &[u8], px: i32, codepoints: &[i32]) -> Vec<GlyphInfo> {
 fn build(latin: &[u8], px: i32, codepoints: &BTreeSet<i32>) -> Font {
     let (lat, cjk): (Vec<i32>, Vec<i32>) = codepoints.iter().partition(|&&c| c < CJK_START);
     let mut all = glyphs(latin, px, &lat);
-    let shift = ((baseline(latin) - baseline(DROID)) * px as f32).round() as i32;
-    for mut g in glyphs(DROID, px, &cjk) {
+    let cjk_px = (px as f32 * CJK_SCALE).round() as i32;
+    let shift = (baseline(latin) * px as f32 - baseline(DROID) * cjk_px as f32).round() as i32;
+    for mut g in glyphs(DROID, cjk_px, &cjk) {
         g.offsetY += shift;
         all.push(g);
     }
@@ -604,9 +610,10 @@ impl Fonts {
     pub fn new(zoom: f32) -> Fonts {
         let set = codepoints();
         let mut faces = Vec::new();
-        for (w, sizes, face) in
-            [(Weight::Text, &[11.0, 13.0, 16.0, 20.0][..], INTER), (Weight::Display, &[28.0, 56.0][..], GROTESK)]
-        {
+        for (w, sizes, face) in [
+            (Weight::Text, &[11.0, 15.0, 16.0, 17.0, 18.0, 20.0, 22.0][..], INTER),
+            (Weight::Display, &[28.0, 56.0][..], GROTESK),
+        ] {
             for &px in sizes {
                 faces.push((w, px, build(face, (px * zoom).round() as i32, &set)));
             }
