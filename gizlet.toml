@@ -1,9 +1,10 @@
 id = "io.github.li3g.littleprince"
-version = "0.4.0"
+version = "0.4.1"
 name = "The Little Prince"
+kind = "app"
 category = "game"
 description = "Walk three tiny planets, watch their suns set, and follow a flock of migrating birds to your next stop. A short 3D exploration demo for Gizlet handhelds."
-tags = ["exploration", "3d", "solo", "relaxing"]
+subcategories = ["adventure", "casual"]
 color = "#374978"
 license = "MIT"
 runtime = 1
