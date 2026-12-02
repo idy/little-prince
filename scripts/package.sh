@@ -36,7 +36,7 @@ for target in "$@"; do
             esac
             ;;
         aarch64-apple-darwin | x86_64-apple-darwin)
-            [ "$host" = Darwin ] || fail "$target packages build only on macOS; CI builds them on macos-15"
+            [ "$host" = Darwin ] || fail "$target packages build only on macOS"
             ;;
         *) fail "gizlet.toml declares no package for $target" ;;
     esac

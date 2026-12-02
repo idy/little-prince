@@ -52,7 +52,7 @@ A 3D game for [Gizlet OS](https://github.com/gizlet/os) handhelds such as the R3
 
 ## Play on a Mac
 
-Install it from the Store in [Gizlet for macOS](https://github.com/gizlet/macos), which keeps each profile's journeys apart in `GIZLET_SAVE_DIR`. To run it from source you need [rustup](https://rustup.rs), CMake (raylib-sys builds raylib for the desktop) and [Git LFS](https://git-lfs.com) for the model, fonts and images.
+The Store has no Mac package yet (see [Release](#release)), so run it from source. You need [rustup](https://rustup.rs), CMake (raylib-sys builds raylib for the desktop) and [Git LFS](https://git-lfs.com) for the model, fonts and images.
 
 ```sh
 git lfs install
@@ -111,8 +111,6 @@ scripts/play-tests.sh
 
 `scripts/play-tests.sh` plays the button replays in `tests/scripts` on the desktop build, each group of them on a fresh save folder: starting a journey, coming back to it, deleting it, finishing the three planets' tasks in turn, and the whole story on one journey, from a new journey through the ending to free play (about six and a half minutes).
 
-`./scripts/dev.sh package aarch64-apple-darwin x86_64-apple-darwin` writes the macOS `.gzl` packages to `dist/`, with Python 3.11 or newer (set `PYTHON` if `python3` is older) and both Rust targets.
-
 ## Play on Windows
 
 Install it from the Store in [Gizlet Launcher for Windows](https://github.com/gizlet/windows), which keeps each profile's journeys apart in `GIZLET_SAVE_DIR`. The Windows x64 package is built on Windows from Git Bash, with Python 3.11 or newer, the Rust `x86_64-pc-windows-msvc` target and Visual Studio's C++ tools, CMake and LLVM (set `LIBCLANG_PATH` to `C:\Program Files\LLVM\bin` if bindgen cannot find libclang):
@@ -155,7 +153,9 @@ Do not pin the GPU clock by hand: setting `min_freq` of `/sys/class/devfreq/ff40
 
 ## Release
 
-Pull requests run `.github/workflows/store-ci.yml`: it tests and packages the game for Gizlet OS on an ARM64 Linux runner, for Windows x64 and for both Macs. To publish, change `version` in `gizlet.toml` and merge to `main`; once every package builds, gizlet/.github's shared Store workflow creates `v<version>`, publishes the GitHub Release with the four packages and waits for the Gizlet Store's checks. A merge with an unchanged version only runs the checks; to retry a release, run the workflow on its tag.
+Pull requests run `.github/workflows/store-ci.yml`: it tests and packages the game for Gizlet OS on an ARM64 Linux runner and for Windows x64. To publish, change `version` in `gizlet.toml` and merge to `main`; once both packages build, gizlet/.github's shared Store workflow creates `v<version>`, publishes the GitHub Release with them and waits for the Gizlet Store's checks. A merge with an unchanged version only runs the checks; to retry a release, run the workflow on its tag.
+
+The game runs on macOS, and `scripts/package.sh` can build `aarch64-apple-darwin` and `x86_64-apple-darwin` packages, but they are not published yet: GitHub never started a hosted macOS runner for this repository (each attempt was cancelled after 15 minutes in the queue), so CI cannot build them for a release. When it can, declare both targets as `full` packages in `gizlet.toml` and add the macOS job from gizlet/skill's Store CI template, which runs `./scripts/dev.sh package aarch64-apple-darwin x86_64-apple-darwin`.
 
 ## Layout
 
