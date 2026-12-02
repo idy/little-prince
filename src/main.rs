@@ -38,6 +38,7 @@ mod gl;
 mod hero;
 mod hud;
 mod input;
+mod input_config;
 mod math;
 mod menu;
 mod mesh;

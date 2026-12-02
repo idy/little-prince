@@ -1,11 +1,14 @@
 //! Buttons from the keyboard, raylib's gamepads and, on Gizlet OS, the
 //! handheld's own evdev devices, merged into one pad each frame.
 //!
-//! Keyboard: arrows or WASD move; Space, Enter or K is A; Backspace or J is B;
-//! I is X; U is Y; Esc or P is Start; Tab is Select. Q/E and R/F turn the
-//! camera like the right stick.
+//! Keys and controller buttons follow the mapping a Gizlet Launcher passes in
+//! `GIZLET_INPUT_CONFIG` ([`crate::input_config`]). By default arrows or WASD
+//! move; Space, Enter or K is A; Backspace or J is B; I is X; U is Y; Esc or P
+//! is Start; Tab is Select. L1 and R1 (Q and E) turn the camera left and
+//! right, and R and F push the right stick up and down.
 
-use raylib_sys::{self as ffi, GamepadAxis as Axis, GamepadButton as G, KeyboardKey as K};
+use crate::input_config::{self, InputConfig};
+use std::sync::OnceLock;
 
 /// A physical button. Face buttons are named by position, Nintendo style:
 /// A right, B bottom, X top, Y left.
@@ -57,43 +60,52 @@ impl RawPad {
             *axis = value;
         }
     }
+
+    /// Presses the D-pad direction the left stick is pushed past 0.6, or
+    /// past its dead zone when that is larger, so menus move with the stick.
+    fn stick_directions(&mut self, dead: f32) {
+        let edge = dead.max(0.6);
+        let (x, y) = (self.axes[0], self.axes[1]);
+        if y < -edge {
+            self.set(Button::Up);
+        }
+        if y > edge {
+            self.set(Button::Down);
+        }
+        if x < -edge {
+            self.set(Button::Left);
+        }
+        if x > edge {
+            self.set(Button::Right);
+        }
+    }
 }
 
-const KEYS: [(K, Button); 18] = [
-    (K::KEY_UP, Button::Up),
-    (K::KEY_W, Button::Up),
-    (K::KEY_DOWN, Button::Down),
-    (K::KEY_S, Button::Down),
-    (K::KEY_LEFT, Button::Left),
-    (K::KEY_A, Button::Left),
-    (K::KEY_RIGHT, Button::Right),
-    (K::KEY_D, Button::Right),
-    (K::KEY_SPACE, Button::A),
-    (K::KEY_ENTER, Button::A),
-    (K::KEY_K, Button::A),
-    (K::KEY_BACKSPACE, Button::B),
-    (K::KEY_J, Button::B),
-    (K::KEY_I, Button::X),
-    (K::KEY_U, Button::Y),
-    (K::KEY_ESCAPE, Button::Start),
-    (K::KEY_P, Button::Start),
-    (K::KEY_TAB, Button::Select),
+/// The Gizlet buttons in [`input_config::TARGETS`] order.
+const MAPPED: [Button; input_config::BUTTONS] = [
+    Button::Up,
+    Button::Down,
+    Button::Left,
+    Button::Right,
+    Button::A,
+    Button::B,
+    Button::X,
+    Button::Y,
+    Button::L1,
+    Button::R1,
+    Button::L2,
+    Button::R2,
+    Button::Select,
+    Button::Start,
+    Button::L3,
+    Button::R3,
 ];
 
-const PAD: [(G, Button); 12] = [
-    (G::GAMEPAD_BUTTON_LEFT_FACE_UP, Button::Up),
-    (G::GAMEPAD_BUTTON_LEFT_FACE_DOWN, Button::Down),
-    (G::GAMEPAD_BUTTON_LEFT_FACE_LEFT, Button::Left),
-    (G::GAMEPAD_BUTTON_LEFT_FACE_RIGHT, Button::Right),
-    (G::GAMEPAD_BUTTON_RIGHT_FACE_RIGHT, Button::A),
-    (G::GAMEPAD_BUTTON_RIGHT_FACE_DOWN, Button::B),
-    (G::GAMEPAD_BUTTON_RIGHT_FACE_UP, Button::X),
-    (G::GAMEPAD_BUTTON_RIGHT_FACE_LEFT, Button::Y),
-    (G::GAMEPAD_BUTTON_LEFT_TRIGGER_1, Button::L1),
-    (G::GAMEPAD_BUTTON_RIGHT_TRIGGER_1, Button::R1),
-    (G::GAMEPAD_BUTTON_MIDDLE_LEFT, Button::Select),
-    (G::GAMEPAD_BUTTON_MIDDLE_RIGHT, Button::Start),
-];
+/// The Launcher's key and controller mapping, or the defaults.
+fn config() -> &'static InputConfig {
+    static CONFIG: OnceLock<InputConfig> = OnceLock::new();
+    CONFIG.get_or_init(InputConfig::load)
+}
 
 const DIRS: [Button; 4] = [Button::Up, Button::Down, Button::Left, Button::Right];
 
@@ -112,14 +124,22 @@ fn repeat(held: f32, down: bool, dt: f32) -> (f32, bool) {
 }
 
 /// Applies the walking dead zone and caps speed at full stick deflection.
-fn walking_stick(x: f32, y: f32) -> (f32, f32) {
+fn walking_stick(x: f32, y: f32, dead: f32) -> (f32, f32) {
     let magnitude = x.hypot(y);
-    if magnitude > 0.22 {
+    if magnitude > dead {
         let scale = magnitude.max(1.0);
         (x / scale, y / scale)
     } else {
         (0.0, 0.0)
     }
+}
+
+/// The camera stick past its dead zone, ramping up from zero so small pushes
+/// give fine control.
+fn camera_stick(x: f32, y: f32, dead: f32) -> (f32, f32) {
+    let (x, y) = input_config::deadzone((x, y), dead);
+    let m = x.hypot(y);
+    (x * m, y * m)
 }
 
 pub struct Controls {
@@ -149,7 +169,7 @@ impl Controls {
             repeat: [false; 4],
             stick: (0.0, 0.0),
             look: (0.0, 0.0),
-            swap_ab: std::env::var("GIZLET_SWAP_AB").is_ok_and(|v| v == "1"),
+            swap_ab: config().swap_ab(),
             scripted: Vec::new(),
             replay: false,
             #[cfg(all(target_os = "linux", feature = "gizlet-os"))]
@@ -175,13 +195,6 @@ impl Controls {
     /// The keyboard, gamepads and the handheld's own buttons.
     #[cfg_attr(not(all(target_os = "linux", feature = "gizlet-os")), allow(unused_variables))]
     fn read_devices(&mut self, pad: &mut RawPad, time: f64) {
-        unsafe {
-            for (k, b) in KEYS {
-                if ffi::IsKeyDown(k as i32) {
-                    pad.set(b);
-                }
-            }
-        }
         #[cfg(all(target_os = "linux", feature = "gizlet-os"))]
         let handheld = {
             self.evdev.poll(time);
@@ -189,66 +202,29 @@ impl Controls {
         };
         #[cfg(not(all(target_os = "linux", feature = "gizlet-os")))]
         let handheld = false;
-        if !handheld {
-            unsafe {
-                for g in 0..4 {
-                    if !ffi::IsGamepadAvailable(g) {
-                        continue;
-                    }
-                    for (gb, b) in PAD {
-                        if ffi::IsGamepadButtonDown(g, gb as i32) {
-                            pad.set(b);
-                        }
-                    }
-                    let x = ffi::GetGamepadAxisMovement(g, Axis::GAMEPAD_AXIS_LEFT_X as i32);
-                    let y = ffi::GetGamepadAxisMovement(g, Axis::GAMEPAD_AXIS_LEFT_Y as i32);
-                    pad.merge_axis(0, x);
-                    pad.merge_axis(1, y);
-                    let rx = ffi::GetGamepadAxisMovement(g, Axis::GAMEPAD_AXIS_RIGHT_X as i32);
-                    let ry = ffi::GetGamepadAxisMovement(g, Axis::GAMEPAD_AXIS_RIGHT_Y as i32);
-                    pad.merge_axis(2, rx);
-                    pad.merge_axis(3, ry);
-                }
+        // The handheld's own devices replace raylib's view of the same gamepad.
+        let mapped = config().resolve(&input_config::read_raylib(!handheld));
+        for (b, down) in MAPPED.into_iter().zip(mapped.buttons) {
+            if down {
+                pad.set(b);
             }
+        }
+        for (s, (x, y)) in mapped.raw.into_iter().enumerate() {
+            pad.merge_axis(2 * s, x);
+            pad.merge_axis(2 * s + 1, y);
         }
     }
 
     fn apply(&mut self, mut pad: RawPad, dt: f32) {
-        let (x, y) = (pad.axes[0], pad.axes[1]);
-        self.stick = walking_stick(x, y);
-        // The right stick turns the camera; past the dead zone it ramps up
-        // from zero so small pushes give fine control.
-        let (rx, ry) = (pad.axes[2], pad.axes[3]);
-        let m = rx.hypot(ry);
-        self.look = if m > 0.18 {
-            let k = ((m - 0.18) / 0.82).min(1.0);
-            let k = k * k / m;
-            (rx * k, ry * k)
-        } else {
-            (0.0, 0.0)
-        };
-        // The camera keys too stay out of replays.
-        if !self.replay {
-            let key = |k: K| unsafe { ffi::IsKeyDown(k as i32) } as i32 as f32;
-            let kx = key(K::KEY_E) - key(K::KEY_Q);
-            let ky = key(K::KEY_F) - key(K::KEY_R);
-            if kx != 0.0 || ky != 0.0 {
-                self.look = (kx, ky);
-            }
+        let [walk, camera] = config().deadzone;
+        self.stick = walking_stick(pad.axes[0], pad.axes[1], walk);
+        // The right stick turns the camera, and L1 and R1 turn it left and right.
+        self.look = camera_stick(pad.axes[2], pad.axes[3], camera);
+        let turn = pad.buttons[Button::R1 as usize] as i32 as f32 - pad.buttons[Button::L1 as usize] as i32 as f32;
+        if turn != 0.0 {
+            self.look.0 = turn;
         }
-        // The stick also steers menus.
-        if y < -0.6 {
-            pad.set(Button::Up);
-        }
-        if y > 0.6 {
-            pad.set(Button::Down);
-        }
-        if x < -0.6 {
-            pad.set(Button::Left);
-        }
-        if x > 0.6 {
-            pad.set(Button::Right);
-        }
+        pad.stick_directions(walk);
         self.prev = self.cur;
         self.cur = pad.buttons;
         for (i, d) in DIRS.iter().enumerate() {
@@ -319,7 +295,7 @@ impl Controls {
 
 #[cfg(test)]
 mod tests {
-    use super::{repeat, walking_stick, RawPad};
+    use super::{camera_stick, repeat, walking_stick, Button, RawPad};
 
     #[test]
     fn idle_controller_preserves_active_sticks_and_triggers() {
@@ -341,13 +317,39 @@ mod tests {
 
     #[test]
     fn walking_stick_caps_diagonal_speed() {
-        let (x, y) = walking_stick(1.0, -1.0);
+        let (x, y) = walking_stick(1.0, -1.0, 0.2);
         assert!((x.hypot(y) - 1.0).abs() < 1e-6);
         assert_eq!(x, -y);
         assert!(x > 0.0);
-        assert_eq!(walking_stick(1.0, 0.0), (1.0, 0.0));
-        assert_eq!(walking_stick(0.3, -0.4), (0.3, -0.4));
-        assert_eq!(walking_stick(0.1, 0.1), (0.0, 0.0));
+        assert_eq!(walking_stick(1.0, 0.0, 0.2), (1.0, 0.0));
+        assert_eq!(walking_stick(0.3, -0.4, 0.2), (0.3, -0.4));
+        assert_eq!(walking_stick(0.1, 0.1, 0.2), (0.0, 0.0));
+        assert_eq!(walking_stick(0.3, -0.4, 0.5), (0.0, 0.0));
+    }
+
+    #[test]
+    fn camera_stick_ramps_up_from_its_dead_zone() {
+        assert_eq!(camera_stick(0.1, 0.1, 0.18), (0.0, 0.0));
+        let (x, y) = camera_stick(1.0, 0.0, 0.18);
+        assert!((x - 1.0).abs() < 1e-6 && y == 0.0);
+        let (x, _) = camera_stick(0.5, 0.0, 0.18);
+        assert!(x > 0.0 && x < 0.5);
+    }
+
+    fn directions(x: f32, y: f32, dead: f32) -> [bool; 4] {
+        let mut pad = RawPad::default();
+        pad.axes[0] = x;
+        pad.axes[1] = y;
+        pad.stick_directions(dead);
+        [Button::Up, Button::Down, Button::Left, Button::Right].map(|b| pad.buttons[b as usize])
+    }
+
+    #[test]
+    fn menu_directions_respect_the_stick_dead_zone() {
+        assert_eq!(directions(0.7, 0.0, 0.2), [false, false, false, true]);
+        assert_eq!(directions(-0.5, -0.65, 0.2), [true, false, false, false]);
+        assert_eq!(directions(0.7, 0.0, 0.8), [false; 4]);
+        assert_eq!(directions(0.0, 0.85, 0.8), [false, true, false, false]);
     }
 
     /// Counts repeats over `frames` held frames, then one released frame.

@@ -65,11 +65,14 @@ cargo run --release
 | Arrows or WASD | D-pad / stick | Walk |
 | Space, Enter or K | A | Jump; talk to someone nearby; on the title, open the book; in menus, choose |
 | I | X | Open the book at the star chart |
-| Q / E, R / F | Right stick | Turn the camera left and right, up and down |
+| Q / E | L / R | Turn the camera left and right |
+| R / F | Right stick | Turn the camera up and down; the stick turns it every way |
 | U | Y | Effects: high, mid, low |
 | Tab | Select | Journal: the planets as you left them, and achievements |
 | Esc or P | Start | Pause menu: resume, settings, statistics, save and return to the title; settings on the title |
 | Backspace or J | B | Back, in menus |
+
+These are the default keys and controller buttons. Gizlet for Windows and macOS can change them, and the sticks' dead zones, under **Settings → Controllers**, and pass the change in `GIZLET_INPUT_CONFIG` as the [desktop input guide](https://github.com/gizlet/skill/blob/main/skills/gizlet-dev/references/desktop-input.md) describes.
 
 The title, the journeys and the star map are pages of one storybook floating in the night. On the title its cover turns slowly; A opens it at the three journeys, each with its own bookmark: choose one to continue it, or an empty one to start; X twice moves the chosen journey aside (to `slotN.txt.old`). The game saves on arriving at a planet, on scoring, when the pause menu opens, on returning to the title and on quitting, and every minute. The settings hold the language, effects level, performance panel, volume and inverted camera, for all journeys.
 
@@ -85,6 +88,7 @@ Left alone on the title for 12 seconds, it plays by itself (autoplay) and moves 
 | --- | --- |
 | `GIZLET_LANG=en` | Start in English, unless a language was chosen in the settings |
 | `GIZLET_SAVE_DIR=DIR` | Where journeys (`slot1.txt` to `slot3.txt`) and `settings.txt` are kept; `./save` by default. Gizlet OS sets it for each app |
+| `GIZLET_INPUT_CONFIG` | A Gizlet Launcher's key and controller mapping file; with it, `GIZLET_SWAP_AB` does not apply |
 | `GIZLET_SWAP_AB=1` | Swap A and B |
 | `LITTLEPRINCE_WINDOW=WxH` | Desktop window size (1280x960 by default) |
 | `LITTLEPRINCE_AUTOPLAY=1` | Start autoplay at once |
@@ -174,6 +178,7 @@ Do not pin the GPU clock by hand: setting `min_freq` of `/sys/class/devfreq/ff40
 | `src/stats.rs` | CPU, memory, temperature and clock readings |
 | `src/prof.rs` | The frame profiler |
 | `src/input.rs`, `src/evdev.rs` | Keyboard, gamepads and the handheld's evdev devices (from [gizlet/overeaten](https://github.com/gizlet/overeaten)) |
+| `src/input_config.rs`, `tests/desktop-input-*.json` | The Launchers' key and controller mapping, copied from [gizlet/skill](https://github.com/gizlet/skill/tree/main/skills/gizlet-dev/assets/desktop-input) with its shared test cases |
 | `scripts/package.sh`, `scripts/pack.py`, `scripts/zig-cc` | The device build and `.gzl` packaging |
 | `assets/` | The hero, the lamplighter and the fox, fonts and the icon |
 | `scripts/npc.py` | Turns Quaternius's models into the lamplighter and the fox (run with Blender) |
