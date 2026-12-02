@@ -9,3 +9,8 @@ assets/icon.png !filter !diff !merge -text
 /docs/screenshots/desert.png !filter !diff !merge -text
 /docs/screenshots/fly.png !filter !diff !merge -text
 /docs/screenshots/lamp.png !filter !diff !merge -text
+/docs/screenshots/troubles.png !filter !diff !merge -text
+/docs/screenshots/watch.png !filter !diff !merge -text
+/docs/screenshots/storm.png !filter !diff !merge -text
+*.sh text eol=lf
+/scripts/zig-cc text eol=lf

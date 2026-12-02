@@ -1,5 +1,5 @@
 id = "io.github.li3g.littleprince"
-version = "0.4.2"
+version = "0.4.3"
 name = "The Little Prince"
 kind = "app"
 category = "game"
@@ -81,3 +81,13 @@ entry = "bin/littleprince"
 target = "x86_64-pc-windows-msvc"
 tier = "full"
 entry = "bin/littleprince.exe"
+
+[[packages]]
+target = "aarch64-apple-darwin"
+tier = "full"
+entry = "bin/littleprince"
+
+[[packages]]
+target = "x86_64-apple-darwin"
+tier = "full"
+entry = "bin/littleprince"

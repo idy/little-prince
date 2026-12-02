@@ -52,12 +52,12 @@ A 3D game for [Gizlet OS](https://github.com/gizlet/os) handhelds such as the R3
 
 ## Play on a Mac
 
-Requirements: [rustup](https://rustup.rs), CMake (raylib-sys builds raylib for the desktop) and [Git LFS](https://git-lfs.com) for the model, fonts and images.
+Install it from the Store in [Gizlet for macOS](https://github.com/gizlet/macos), which keeps each profile's journeys apart in `GIZLET_SAVE_DIR`. To run it from source you need [rustup](https://rustup.rs), CMake (raylib-sys builds raylib for the desktop) and [Git LFS](https://git-lfs.com) for the model, fonts and images.
 
 ```sh
 git lfs install
 cd little-prince
-cargo run --release
+./scripts/dev.sh run --release
 ```
 
 | Keys | Button | Action |
@@ -105,31 +105,33 @@ Left alone on the title for 12 seconds, it plays by itself (autoplay) and moves 
 | `LITTLEPRINCE_SCRIPT=FILE` | Replay the button presses in FILE at 60 steps a second, checking the game's state as it goes; exits with status 1 if a check fails. `assist SECS` lets the game play the planet's task for that long (format in `src/script.rs`) |
 
 ```sh
-cargo test
+./scripts/dev.sh test
 scripts/play-tests.sh
 ```
 
 `scripts/play-tests.sh` plays the button replays in `tests/scripts` on the desktop build, each group of them on a fresh save folder: starting a journey, coming back to it, deleting it, finishing the three planets' tasks in turn, and the whole story on one journey, from a new journey through the ending to free play (about six and a half minutes).
 
+`./scripts/dev.sh package aarch64-apple-darwin x86_64-apple-darwin` writes the macOS `.gzl` packages to `dist/`, with Python 3.11 or newer (set `PYTHON` if `python3` is older) and both Rust targets.
+
 ## Play on Windows
 
-Install it from the Store in [Gizlet Launcher for Windows](https://github.com/gizlet/windows), which keeps each profile's journeys apart in `GIZLET_SAVE_DIR`. The Windows x64 package is built by `scripts/package.ps1` on Windows, with Python 3.11 or newer, the Rust `x86_64-pc-windows-msvc` target and Visual Studio's C++ tools, CMake and LLVM:
+Install it from the Store in [Gizlet Launcher for Windows](https://github.com/gizlet/windows), which keeps each profile's journeys apart in `GIZLET_SAVE_DIR`. The Windows x64 package is built on Windows from Git Bash, with Python 3.11 or newer, the Rust `x86_64-pc-windows-msvc` target and Visual Studio's C++ tools, CMake and LLVM (set `LIBCLANG_PATH` to `C:\Program Files\LLVM\bin` if bindgen cannot find libclang):
 
-```powershell
-./scripts/package.ps1
+```sh
+PYTHON=python ./scripts/dev.sh package x86_64-pc-windows-msvc
 ```
 
 It writes `dist/io.github.li3g.littleprince-<version>-x86_64-pc-windows-msvc-full.gzl`, which the Launcher can also import. The C runtime is linked statically (`.cargo/config.toml`), so the game needs nothing else installed.
 
 ## Run on Gizlet OS
 
-On the device the game links Gizlet runtime 1's `libraylib.so.600`, built for DRM with OpenGL ES 3.0 (ES 2 runtimes work too; the shaders follow the context raylib makes), and reads the handheld's buttons from evdev. `scripts/package.sh` builds the application and writes its `.gzl` package.
+On the device the game links Gizlet runtime 1's `libraylib.so.600`, built for DRM with OpenGL ES 3.0 (ES 2 runtimes work too; the shaders follow the context raylib makes), and reads the handheld's buttons from evdev. `./scripts/dev.sh package` builds the application and writes its `.gzl` package.
 
 Install Python 3.11 or newer, [zig](https://ziglang.org), and the Rust `aarch64-unknown-linux-gnu` target. Build runtime 1's `libraylib.so` in [gizlet/os](https://github.com/gizlet/os) with `bazel build --config=r36s //runtime:raylib`.
 
 ```sh
-GIZLET_RAYLIB_LIB=/path/to/folder/with/libraylib.so scripts/package.sh
-scp dist/io.github.li3g.littleprince-0.4.0-aarch64-unknown-linux-gnu-lite.gzl root@DEVICE:/tmp/littleprince.gzl
+GIZLET_RAYLIB_LIB=/path/to/folder/with/libraylib.so ./scripts/dev.sh package
+scp dist/io.github.li3g.littleprince-<version>-aarch64-unknown-linux-gnu-lite.gzl root@DEVICE:/tmp/littleprince.gzl
 ssh root@DEVICE 'gizlet install /tmp/littleprince.gzl'
 ```
 
@@ -151,11 +153,19 @@ The sky backdrop and the stars are drawn just beyond the farthest ground the cam
 
 Do not pin the GPU clock by hand: setting `min_freq` of `/sys/class/devfreq/ff400000.gpu` to its top frequency made the GPU power domain fail (`failed to get ack on domain 'gpu'`) and the screen went black until a reboot. The default `simple_ondemand` governor already reaches 560 MHz under load.
 
+## Release
+
+Pull requests run `.github/workflows/store-ci.yml`: it tests and packages the game for Gizlet OS on an ARM64 Linux runner, for Windows x64 and for both Macs. To publish, change `version` in `gizlet.toml` and merge to `main`; once every package builds, gizlet/.github's shared Store workflow creates `v<version>`, publishes the GitHub Release with the four packages and waits for the Gizlet Store's checks. A merge with an unchanged version only runs the checks; to retry a release, run the workflow on its tag.
+
 ## Layout
 
 | Path | Holds |
 | --- | --- |
 | `gizlet.toml` | The app manifest |
+| `AGENTS.md` | Commands and rules for coding agents |
+| `ASSETS.md` | Each shipped asset with its source and license |
+| `scripts/dev.sh` | `run`, `build`, `test` and `package [TARGET...]`, the commands CI also runs |
+| `.github/workflows/store-ci.yml` | Pull-request checks and Store releases |
 | `src/main.rs` | The window, the frame loop, captures |
 | `src/app.rs` | Modes, the follow camera, autoplay, flights between planets, effects from footsteps and landings, the render order |
 | `docs/design.md` | The game design and its milestones |
@@ -179,7 +189,7 @@ Do not pin the GPU clock by hand: setting `min_freq` of `/sys/class/devfreq/ff40
 | `src/prof.rs` | The frame profiler |
 | `src/input.rs`, `src/evdev.rs` | Keyboard, gamepads and the handheld's evdev devices (from [gizlet/overeaten](https://github.com/gizlet/overeaten)) |
 | `src/input_config.rs`, `tests/desktop-input-*.json` | The Launchers' key and controller mapping, copied from [gizlet/skill](https://github.com/gizlet/skill/tree/main/skills/gizlet-dev/assets/desktop-input) with its shared test cases |
-| `scripts/package.sh`, `scripts/pack.py`, `scripts/zig-cc` | The device build and `.gzl` packaging |
+| `scripts/package.sh`, `scripts/pack.py`, `scripts/zig-cc`, `scripts/msvc-static-crt.cmake` | The Gizlet OS, Windows and macOS builds and `.gzl` packaging |
 | `assets/` | The hero, the lamplighter and the fox, fonts and the icon |
 | `scripts/npc.py` | Turns Quaternius's models into the lamplighter and the fox (run with Blender) |
 
